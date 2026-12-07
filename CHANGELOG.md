@@ -1,5 +1,11 @@
 # What's new
 
+## 1.0.1 (7 Dec 2026)
+
+**New name: Sidebar Jump.**
+
+- The plugin was Focus Sidebar. Another plugin already has that name, so this one is now Sidebar Jump, with the id `sidebar-jump`. Nothing else changed.
+
 ## 1.0.0 (7 Dec 2026)
 
 **Jump into a side bar and back.**

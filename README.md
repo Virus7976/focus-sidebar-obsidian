@@ -1,8 +1,18 @@
-# Focus Sidebar
+# Sidebar Jump
 
 Jump into the left or right side bar with the keyboard. Work there. Jump back to the exact place you were writing: the same note, the same cursor and selection, the same scroll.
 
 Obsidian can open a side bar, but it cannot take you back to where you were. This plugin does that, for every side bar pane: the file list, search, bookmarks, tags, outline, backlinks, and other plugins' panes.
+
+## How it differs from Focus Sidebar
+
+[Focus Sidebar](https://github.com/revi1337/obsidian-focus-sidebar) moves focus into a side bar and back to its last tab. Sidebar Jump also:
+
+- brings back your exact cursor, selection and scroll in the note, not only the note;
+- gives Vim keys in every side bar pane, using Obsidian's own arrow keys where a pane has them;
+- has one command per side to go in and come back;
+- can close the side bar again when you go back;
+- loads on mobile.
 
 It is small (one file, about 17 KB), has no dependencies, and does nothing until you use it.
 
@@ -64,7 +74,7 @@ The plugin loads on mobile. The commands open the side drawer and move focus int
 
 ## Install by hand
 
-Copy `main.js`, `manifest.json` and `styles.css` from the latest release into `<your vault>/.obsidian/plugins/focus-sidebar/`. Then turn on **Focus Sidebar** in **Settings → Community plugins**.
+Copy `main.js`, `manifest.json` and `styles.css` from the latest release into `<your vault>/.obsidian/plugins/sidebar-jump/`. Then turn on **Sidebar Jump** in **Settings → Community plugins**.
 
 ## Build
 

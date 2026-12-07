@@ -1,6 +1,6 @@
 /* The row the Vim keys are on, in panes with no arrow keys of their own.
    Same ring Obsidian draws on its own keyboard row. */
-.workspace-leaf:focus-within .focus-sidebar-cursor {
+.workspace-leaf:focus-within .sidebar-jump-cursor {
 	box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
 	background-color: var(--background-modifier-hover);
 }
@@ -12,11 +12,11 @@
 }
 
 /* A short flash when you jump into a pane. It fades and does not stay. */
-.focus-sidebar-flash {
-	animation: focus-sidebar-flash 700ms ease-out;
+.sidebar-jump-flash {
+	animation: sidebar-jump-flash 700ms ease-out;
 }
 
-@keyframes focus-sidebar-flash {
+@keyframes sidebar-jump-flash {
 	from {
 		box-shadow: inset 0 0 0 2px var(--interactive-accent);
 	}
@@ -26,7 +26,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.focus-sidebar-flash {
+	.sidebar-jump-flash {
 		animation: none;
 	}
 }

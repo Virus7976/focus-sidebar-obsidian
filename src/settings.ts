@@ -1,39 +1,39 @@
 import { PluginSettingTab, type App, type SettingDefinitionItem } from "obsidian";
-import type FocusSidebarPlugin from "./main";
+import type SidebarJumpPlugin from "./main";
 
-export interface FocusSidebarSettings {
+export interface SidebarJumpSettings {
 	escapeReturns: boolean;
 	vimKeys: boolean;
 	collapseOnReturn: boolean;
 	flash: boolean;
 }
 
-export const DEFAULT_SETTINGS: FocusSidebarSettings = {
+export const DEFAULT_SETTINGS: SidebarJumpSettings = {
 	escapeReturns: true,
 	vimKeys: true,
 	collapseOnReturn: false,
 	flash: true,
 };
 
-export class FocusSidebarSettingTab extends PluginSettingTab {
+export class SidebarJumpSettingTab extends PluginSettingTab {
 	constructor(
 		app: App,
-		private plugin: FocusSidebarPlugin,
+		private plugin: SidebarJumpPlugin,
 	) {
 		super(app, plugin);
 	}
 
 	getControlValue(key: string): unknown {
-		return this.plugin.settings[key as keyof FocusSidebarSettings];
+		return this.plugin.settings[key as keyof SidebarJumpSettings];
 	}
 
 	async setControlValue(key: string, value: unknown) {
-		this.plugin.settings[key as keyof FocusSidebarSettings] = value === true;
+		this.plugin.settings[key as keyof SidebarJumpSettings] = value === true;
 		await this.plugin.saveSettings();
 	}
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
-		const toggle = (name: string, desc: string, key: keyof FocusSidebarSettings) => ({ name, desc, control: { type: "toggle" as const, key } });
+		const toggle = (name: string, desc: string, key: keyof SidebarJumpSettings) => ({ name, desc, control: { type: "toggle" as const, key } });
 		return [
 			{
 				type: "group",

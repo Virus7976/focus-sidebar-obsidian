@@ -1,6 +1,6 @@
 {
-	"name": "focus-sidebar",
-	"version": "1.0.0",
+	"name": "sidebar-jump",
+	"version": "1.0.1",
 	"description": "Jump into a side bar with the keyboard, work there, and jump back to where you were writing.",
 	"main": "main.js",
 	"private": true,

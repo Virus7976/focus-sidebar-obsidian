@@ -1,7 +1,7 @@
 import type { StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { EditorSelection, MarkdownView, Notice, Plugin, View, WorkspaceLeaf } from "obsidian";
-import { DEFAULT_SETTINGS, FocusSidebarSettingTab, FocusSidebarSettings } from "./settings";
+import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 
 type Side = "left" | "right";
 
@@ -21,7 +21,7 @@ function cmOf(view: MarkdownView): EditorView | null {
 
 /** Rows that j/k move through: tree items (files, headings, tags, bookmarks) and search matches. */
 const ROW = ".tree-item-self, .search-result-file-match";
-const CURSOR = "focus-sidebar-cursor";
+const CURSOR = "sidebar-jump-cursor";
 /** Things that own the keyboard while they are open. */
 const OVERLAY = ".menu, .modal-container, .suggestion-container";
 const SIDE_BAR = ".mod-sidedock, .workspace-drawer";
@@ -29,7 +29,7 @@ const SIDE_BAR = ".mod-sidedock, .workspace-drawer";
 const DOUBLE_KEY_MS = 600;
 /** A stop for gg and G, so a very long list cannot hang the app. */
 const MAX_ROWS = 20000;
-const FLASH = "focus-sidebar-flash";
+const FLASH = "sidebar-jump-flash";
 const FLASH_MS = 700;
 
 /** By tag name: works in every window and every Obsidian version. */
@@ -37,8 +37,8 @@ function isTextBox(el: Element): boolean {
 	return el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT";
 }
 
-export default class FocusSidebarPlugin extends Plugin {
-	settings: FocusSidebarSettings = { ...DEFAULT_SETTINGS };
+export default class SidebarJumpPlugin extends Plugin {
+	settings: SidebarJumpSettings = { ...DEFAULT_SETTINGS };
 	private spot: Spot | null = null;
 	/** The side bar this plugin opened, so it can close it again on return. */
 	private opened: Side | null = null;
@@ -52,7 +52,7 @@ export default class FocusSidebarPlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
-		this.addSettingTab(new FocusSidebarSettingTab(this.app, this));
+		this.addSettingTab(new SidebarJumpSettingTab(this.app, this));
 
 		this.addCommand({ id: "focus-left", name: "Focus left side bar", callback: () => void this.focusSide("left") });
 		this.addCommand({ id: "focus-right", name: "Focus right side bar", callback: () => void this.focusSide("right") });
@@ -81,7 +81,7 @@ export default class FocusSidebarPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, (await this.loadData()) as Partial<FocusSidebarSettings> | null);
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, (await this.loadData()) as Partial<SidebarJumpSettings> | null);
 	}
 
 	async saveSettings() {
