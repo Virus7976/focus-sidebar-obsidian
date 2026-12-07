@@ -1,5 +1,13 @@
 # What's new
 
+## 1.3.3 (7 Dec 2026)
+
+**Read long pop-ups with j and k.**
+
+- In a pop-up or plugin page that is mostly text (such as this What's new), `j` and `k` scroll the text smoothly. Before, `j` jumped straight to the one button at the end.
+- The cursor goes to a link or button only when it comes into view, so you never jump over text.
+- `Ctrl+d` / `Ctrl+u` scroll half a page, `Ctrl+f` / `Ctrl+b` a whole page, and `gg` / `G` go to the top and the bottom, all smoothly.
+
 ## 1.3.2 (7 Dec 2026)
 
 **gi finds the right search box, and side panes work after a click on their tab.**

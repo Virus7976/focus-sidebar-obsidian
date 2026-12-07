@@ -473,6 +473,9 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			search: () => this.focusBox(list.searchBox()),
+			// Nothing to stop on (only text, such as What's new): j and k scroll it, smoothly.
+			scroll: (px) => list.scroller()?.scrollBy({ top: px * 1.5, behavior: "smooth" }),
+			textFirst: true,
 			left: () => {
 				const rows = list.rows();
 				return stepInRow(rows[list.current(rows)], -1, this.madeFocusable);
@@ -780,6 +783,9 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			search: () => this.focusBox(list.searchBox()),
+			// Nothing to stop on (only text, such as What's new): j and k scroll it, smoothly.
+			scroll: (px) => list.scroller()?.scrollBy({ top: px * 1.5, behavior: "smooth" }),
+			textFirst: true,
 			left: () => {
 				const rows = list.rows();
 				return stepInRow(rows[list.current(rows)], -1, this.madeFocusable);

@@ -213,6 +213,10 @@ export function clearRing() {
 	ringEl = null;
 }
 
+function scrolls(el: HTMLElement): boolean {
+	return el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(el).overflowY);
+}
+
 /** On screen. SVG parts have no isShown, so they count by their size. */
 function shown(el: Element): boolean {
 	const h = el as HTMLElement;
@@ -308,10 +312,11 @@ export class StopList implements List {
 		// The nearest part that scrolls.
 		let el: HTMLElement | null = (ringEl && this.root.contains(ringEl) ? ringEl : this.root.querySelector<HTMLElement>(STOP)) ?? this.root;
 		while (el && el !== this.root.parentElement) {
-			if (el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el;
+			if (scrolls(el)) return el;
 			el = el.parentElement;
 		}
-		return this.root;
+		// Nothing to stop on (a pop-up with only text): the part inside that scrolls.
+		return Array.from(this.root.querySelectorAll<HTMLElement>("*")).find(scrolls) ?? this.root;
 	}
 	el(row: Element): HTMLElement | null {
 		return row as HTMLElement;

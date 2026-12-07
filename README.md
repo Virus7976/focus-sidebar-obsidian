@@ -119,7 +119,7 @@ When Settings or a tab opens, the cursor goes to the list, not to the search box
 
 ## Keys in pop-ups and plugin pages
 
-Other plugins' pop-up windows, and the pages they make in the main area (a calendar, a library, a list), get the same keys: `j` / `k`, `f`, `gg` / `G`, `gi`, `m`, and `Enter` to use a row. Nothing has to be set up. A page with no buttons at all, such as a calendar made of plain boxes, still works: the plugin moves between the things you can click. Notes, drawings, the graph, PDFs and web pages are left alone, because they have keys of their own.
+Other plugins' pop-up windows, and the pages they make in the main area (a calendar, a library, a list), get the same keys: `j` / `k`, `f`, `gg` / `G`, `gi`, `m`, and `Enter` to use a row. In a pop-up or page that is mostly text, such as What's new, `j` and `k` scroll the text smoothly, and the cursor goes to a link or button only when it comes into view. `Ctrl+d`, `Ctrl+u`, `gg` and `G` scroll too. Nothing has to be set up. A page with no buttons at all, such as a calendar made of plain boxes, still works: the plugin moves between the things you can click. Notes, drawings, the graph, PDFs and web pages are left alone, because they have keys of their own.
 
 `Escape` in a search box of a plugin page goes to the list. This needs **Vim keys in Settings, pop-ups and plugin pages**.
 

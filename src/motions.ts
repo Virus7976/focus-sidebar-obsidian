@@ -19,6 +19,8 @@ export interface Actions {
 	help?(): void;
 	/** m, Shift+F10 or the Menu key: the right-click menu of the row. */
 	menu?(): boolean;
+	/** Pop-ups and plugin pages: text between the stops scrolls before the cursor jumps to a far stop. */
+	textFirst?: boolean;
 	/** j/k when the pane has no rows: scroll instead. */
 	scroll?(px: number): void;
 }
@@ -89,8 +91,8 @@ export class Motions {
 		}
 
 		if (e.ctrlKey) {
-			if (key === "d" || key === "u") return this.page(list, key === "d" ? 0.5 : -0.5, n);
-			if (key === "f" || key === "b") return this.page(list, key === "f" ? 1 : -1, n);
+			if (key === "d" || key === "u") return this.page(list, key === "d" ? 0.5 : -0.5, n, act);
+			if (key === "f" || key === "b") return this.page(list, key === "f" ? 1 : -1, n, act);
 			return false;
 		}
 
@@ -108,7 +110,7 @@ export class Motions {
 			case "k":
 				return this.step(list, -n, act);
 			case "G":
-				return this.goIndex(list, hasCount ? n - 1 : Infinity);
+				return this.goIndex(list, hasCount ? n - 1 : Infinity, hasCount ? undefined : act);
 			case "f":
 			case "F":
 			case "t":
@@ -177,7 +179,7 @@ export class Motions {
 	}
 
 	private afterG(key: string, list: List, act: Actions, n: number, hasCount: boolean): boolean {
-		if (key === "g") return this.goIndex(list, hasCount ? n - 1 : 0);
+		if (key === "g") return this.goIndex(list, hasCount ? n - 1 : 0, hasCount ? undefined : act);
 		// gi: the search box of this window, as in vim's "go to insert".
 		if (key === "i") return act.searchHere?.() ?? act.search?.() ?? false;
 		if ((key === "t" || key === "T") && act.tab) {
@@ -234,13 +236,47 @@ export class Motions {
 		// The first key marks the row you are on, so you see where you start.
 		const next = at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + by));
 		const row = rows[next];
+		// Text between the stops (a pop-up such as What's new, with one button at the end): scroll the text
+		// smoothly until the next stop comes into view, and do not jump over it.
+		if (act.textFirst && act.scroll && this.textFirst(list, row, by, next === at)) {
+			act.scroll(by * 40);
+			return true;
+		}
 		if (row) list.go(row);
 		return true;
 	}
 
-	private goIndex(list: List, i: number): boolean {
+	/** True when the next stop is well out of view (or there is none), and the text can still scroll that way. */
+	private textFirst(list: List, row: Element | undefined, by: number, stuck: boolean): boolean {
+		const s = list.scroller();
+		if (!s || s.scrollHeight <= s.clientHeight + 4) return false;
+		const canScroll = by > 0 ? s.scrollTop + s.clientHeight < s.scrollHeight - 2 : s.scrollTop > 0;
+		if (!canScroll) return false;
+		if (stuck || !row) return true;
+		const el = list.el(row);
+		if (!el) return true;
+		const box = s.getBoundingClientRect();
+		const r = el.getBoundingClientRect();
+		// A row just past the edge (the next one in a list) is not far: move to it as usual.
+		return by > 0 ? r.top > box.bottom + 24 : r.bottom < box.top - 24;
+	}
+
+	private goIndex(list: List, i: number, act?: Actions): boolean {
 		const rows = list.rows();
 		const row = rows[Math.min(rows.length - 1, Math.max(0, i))];
+		// Text with few stops (What's new): gg and G go to the top and the bottom of the text. The cursor goes to
+		// the first or last stop only if it is in that end of the text.
+		const s = act?.textFirst ? list.scroller() : null;
+		if (s && s.scrollHeight > s.clientHeight + 4) {
+			const top = i === 0;
+			const el = row && list.el(row);
+			if (el) {
+				const at = el.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop;
+				if (top ? at < s.clientHeight : at > s.scrollHeight - s.clientHeight) el.focus({ preventScroll: true });
+			}
+			this.edgeScroll(list, top ? "top" : "bottom");
+			return true;
+		}
 		if (row) list.go(row);
 		else this.edgeScroll(list, i === 0 ? "top" : "bottom");
 		return true;
@@ -248,7 +284,7 @@ export class Motions {
 
 	private edgeScroll(list: List, where: "top" | "bottom") {
 		const s = list.scroller();
-		if (s) s.scrollTop = where === "top" ? 0 : s.scrollHeight;
+		s?.scrollTo({ top: where === "top" ? 0 : s.scrollHeight, behavior: "smooth" });
 	}
 
 	/**
@@ -341,11 +377,13 @@ export class Motions {
 	}
 
 	/** Ctrl+d / Ctrl+u half a page, Ctrl+f / Ctrl+b a whole page, in rows. */
-	private page(list: List, pages: number, n: number): boolean {
+	private page(list: List, pages: number, n: number, act?: Actions): boolean {
 		const s = list.scroller();
 		const rows = list.rows();
-		if (!rows.length) {
-			if (s) s.scrollBy({ top: pages * s.clientHeight });
+		// Text with few stops: a page of text, not a jump to the next stop.
+		const far = act?.textFirst && rows.length ? this.textFirst(list, rows[list.current(rows) + Math.sign(pages)], Math.sign(pages), false) : false;
+		if (!rows.length || far) {
+			if (s) s.scrollBy({ top: pages * s.clientHeight * n, behavior: "smooth" });
 			return true;
 		}
 		const at = Math.max(0, list.current(rows));
