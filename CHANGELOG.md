@@ -1,5 +1,15 @@
 # What's new
 
+## 1.3.1 (7 Dec 2026)
+
+**Every button on a row, and q closes Settings.**
+
+- A row with more than one button (in Core plugins: options, hotkeys and the on/off switch): `l` moves to the next button and `h` moves back. The button you are on gets a ring. `Enter` uses it. `h` on the first button goes back to the row.
+- `Enter` on such a row flips its on/off switch. Before, it clicked the first button.
+- A button that opens another tab (a plugin's options) takes you to that tab's first setting. `Ctrl+o` goes back.
+- `q` closes Settings, from anywhere in them. `Escape` still works too.
+- The same `l` and `h` work in pop-ups and plugin pages.
+
 ## 1.3.0 (7 Dec 2026)
 
 **Vim keys in menus, in plugin pages, and in plugin panes with lists of their own.**

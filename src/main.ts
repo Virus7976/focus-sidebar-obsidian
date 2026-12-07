@@ -3,7 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, View, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
-import { activate, clearRing, isTyping, openMenu, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList } from "./lists";
+import { activate, clearPicked, clearRing, isTyping, openMenu, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 
@@ -131,6 +131,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.claimed.clear();
 		this.motions.reset();
 		clearRing();
+		clearPicked();
 		activeDocument.body.style.removeProperty(COLOR_VAR);
 		this.setCursor(null);
 		activeDocument.querySelectorAll(`.${FLASH}`).forEach((el) => el.removeClass(FLASH));
@@ -463,6 +464,14 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			search: () => this.focusBox(list.searchBox()),
+			left: () => {
+				const rows = list.rows();
+				return stepInRow(rows[list.current(rows)], -1, this.madeFocusable);
+			},
+			right: () => {
+				const rows = list.rows();
+				return stepInRow(rows[list.current(rows)], 1, this.madeFocusable);
+			},
 			menu: () => {
 				const rows = list.rows();
 				return openMenu(rows[list.current(rows)]);
@@ -762,6 +771,14 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			search: () => this.focusBox(list.searchBox()),
+			left: () => {
+				const rows = list.rows();
+				return stepInRow(rows[list.current(rows)], -1, this.madeFocusable);
+			},
+			right: () => {
+				const rows = list.rows();
+				return stepInRow(rows[list.current(rows)], 1, this.madeFocusable);
+			},
 			menu: () => {
 				const rows = list.rows();
 				return openMenu(rows[list.current(rows)]);
@@ -818,7 +835,8 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	/** After H, L, Ctrl+o or Ctrl+i: the cursor goes into the new tab, to its first setting. */
 	private afterTabChange(setting: SettingsModal, root: HTMLElement) {
-		window.setTimeout(() => this.focusFirstSetting(root), 0);
+		// Obsidian moves the cursor itself a moment after a tab change, so come after it.
+		window.setTimeout(() => this.focusFirstSetting(root), 60);
 	}
 
 	private focusFirstSetting(root: HTMLElement): boolean {
@@ -902,7 +920,7 @@ export default class SidebarJumpPlugin extends Plugin {
 			// The tab list: Obsidian handles j, k, h, gg, G and / itself; add the rest.
 			const own = ["j", "k", "h", "G", "/", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab"];
 			if (own.includes(e.key) && !this.motions.busy()) return;
-			if (this.motions.key(e, new SettingsList(true, root), { search }, root)) {
+			if (this.motions.key(e, new SettingsList(true, root), { search, back: () => setting.close?.() }, root)) {
 				e.preventDefault();
 				e.stopPropagation();
 			}
@@ -917,15 +935,28 @@ export default class SidebarJumpPlugin extends Plugin {
 				const rows = list.rows();
 				const row = rows[list.current(rows)];
 				if (!row) return false;
+				const tab = root.querySelector(".vertical-tab-nav-item.is-active");
 				activate(row);
+				// A button that opened another tab (a plugin's options): go to its first setting.
+				if (root.querySelector(".vertical-tab-nav-item.is-active") !== tab) this.afterTabChange(setting, root);
 				return true;
 			},
-			// h: back a page in a sub-page, else to the list of tabs.
+			// h: back along the buttons of the row, else back a page in a sub-page, else to the list of tabs.
 			left: () => {
+				const rows = list.rows();
+				if (stepInRow(rows[list.current(rows)], -1, this.madeFocusable)) return true;
 				if (setting.pageStack?.length) setting.onHistoryBack?.();
 				else setting.focusSidebar?.();
 				return true;
 			},
+			// l: the next button on the row.
+			right: () => {
+				const rows = list.rows();
+				stepInRow(rows[list.current(rows)], 1, this.madeFocusable);
+				return true;
+			},
+			// q: close Settings, back to your note.
+			back: () => setting.close?.(),
 			search,
 			menu: () => {
 				const rows = list.rows();
@@ -951,6 +982,7 @@ interface SettingsModal {
 	searchComponent?: { inputEl: HTMLInputElement };
 	pageStack?: unknown[];
 	openTab?: (tab: SettingsTab) => unknown;
+	close?(): void;
 	openTabById?(id: string): unknown;
 	onHistoryBack?(): void;
 	focusSidebar?(): void;

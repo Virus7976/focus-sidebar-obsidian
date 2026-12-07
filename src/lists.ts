@@ -287,6 +287,7 @@ export class StopList implements List {
 		}
 		el.focus({ preventScroll: true });
 		el.scrollIntoView({ block: "nearest" });
+		pick(null);
 		if (ringEl !== el) {
 			ringEl?.removeClass(RING);
 			ringEl = el;
@@ -344,18 +345,77 @@ export function openMenu(row: Element | undefined): boolean {
  * Enter, o or Space on a stop: use it. A switch flips and you stay on the row. A button is pressed.
  * A dropdown opens. A text box gets the cursor (Escape leaves it again). Anything else is clicked.
  */
+const CONTROL = ".checkbox-container, button, select, input:not([type='hidden']), textarea, .clickable-icon, a[href], [role='button'], [role='switch'], [role='checkbox']";
+const SWITCH = ".checkbox-container, [role='switch'], [role='checkbox'], input[type='checkbox']";
+const PICKED = "sidebar-jump-control";
+let pickedEl: HTMLElement | null = null;
+
+/** The buttons, switches and boxes on a row, left to right. A switch's own checkbox is part of the switch. */
+export function rowControls(row: Element): HTMLElement[] {
+	return Array.from(row.querySelectorAll<HTMLElement>(CONTROL)).filter(
+		(c) => shown(c) && !(c as HTMLButtonElement).disabled && !c.parentElement?.closest(".checkbox-container"),
+	);
+}
+
+function pick(el: HTMLElement | null) {
+	pickedEl?.removeClass(PICKED);
+	pickedEl = el;
+	el?.addClass(PICKED);
+}
+
+/** Remove the mark from a picked control, for unload. */
+export function clearPicked() {
+	pick(null);
+}
+
+/**
+ * l and h on a row with more than one button (a plugin row: options, hotkeys, on/off): move to the next or
+ * previous one. h on the first one goes back to the row. Returns false when there is nothing to move to,
+ * so h can do its other job (back a page, or to the tab list).
+ */
+export function stepInRow(row: Element | undefined, by: 1 | -1, madeFocusable: Set<HTMLElement>): boolean {
+	if (!row) return false;
+	const controls = rowControls(row);
+	if (!controls.length || (controls.length === 1 && by > 0 && !row.matches(OWNER))) return false;
+	const a = row.doc.activeElement;
+	const at = controls.findIndex((c) => c === a || c.contains(a));
+	if (at < 0 && by < 0) return false;
+	if (at === 0 && by < 0) {
+		pick(null);
+		(row as HTMLElement).focus({ preventScroll: true });
+		return true;
+	}
+	const next = controls[Math.min(controls.length - 1, at + by)];
+	if (!next) return false;
+	if (next.tabIndex < 0 && !next.hasAttribute("tabindex")) {
+		next.setAttribute("tabindex", "-1");
+		madeFocusable.add(next);
+	}
+	next.focus({ preventScroll: true });
+	pick(next);
+	return true;
+}
+
 export function activate(stop: Element) {
 	const el = stop as HTMLElement;
 	if (el.matches(OWNER)) {
+		// A button picked with l: use that one.
+		const a = el.doc.activeElement as HTMLElement | null;
+		const picked = a && a !== el && el.contains(a) ? rowControls(el).find((c) => c === a || c.contains(a)) : undefined;
+		if (picked) {
+			use(picked);
+			if (picked.matches(SWITCH) && picked.isConnected) picked.focus({ preventScroll: true });
+			return;
+		}
 		// Rows that open a page, and Obsidian's own extra buttons, are clicked as a whole.
 		if (el.hasClass("mod-navigable") || el.hasClass("extra-setting-button")) return el.click();
-		const control = Array.from(
-			el.querySelectorAll<HTMLElement>(".checkbox-container, button, select, input:not([type='hidden']), textarea, .clickable-icon, a[href], [role='button'], [role='switch'], [role='checkbox']"),
-		).find((c) => c.isShown() && !(c as HTMLButtonElement).disabled);
+		const controls = rowControls(el);
+		// The row's on/off switch first (a plugin row also has options and hotkeys buttons), else the first one.
+		const control = controls.find((c) => c.matches(SWITCH)) ?? controls[0];
 		if (!control) return el.click();
 		use(control);
 		// A switch flips and you stay on its row, so j and k go on from there.
-		if (control.matches(".checkbox-container, [role='switch'], [role='checkbox'], input[type='checkbox']") && el.isConnected) el.focus({ preventScroll: true });
+		if (control.matches(SWITCH) && el.isConnected) el.focus({ preventScroll: true });
 		return;
 	}
 	use(el);

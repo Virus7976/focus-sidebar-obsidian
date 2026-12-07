@@ -81,3 +81,10 @@ body:not(.is-phone) .mod-sidedock .workspace-leaf.mod-active .search-result-file
 	box-shadow: 0 0 0 2px var(--sidebar-jump-color, #8a5cf5);
 	border-radius: var(--radius-s);
 }
+
+/* A button on a row picked with l and h. */
+.sidebar-jump-control {
+	outline: 2px solid var(--sidebar-jump-color, #8a5cf5);
+	outline-offset: 2px;
+	border-radius: var(--radius-s);
+}

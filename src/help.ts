@@ -25,7 +25,9 @@ const KEYS: [string, string][] = [
 	["?", "This list"],
 	["Settings: H  L", "The tab above, below"],
 	["Settings: Ctrl+o  Ctrl+i", "Back to the tab you were on before, forward again"],
+	["Settings: l  h", "The next, previous button on a row (options, hotkeys, on/off). Enter uses it."],
 	["Settings: h", "Back a page, then to the tab list"],
+	["Settings: q", "Close Settings"],
 ];
 
 export class HelpModal extends Modal {

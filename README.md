@@ -104,8 +104,10 @@ Obsidian's Settings already move with `j`, `k`, `h`, `l`, `gg`, `G`, `Enter` and
 
 - `j` / `k` stop on every setting and on a plugin's own buttons;
 - `Enter`, `o` or `Space` uses the row: it flips a switch, clicks a button, opens a dropdown, or puts the cursor in a text box. After a switch, you stay on the row;
+- a row with more than one button (such as a plugin in Core plugins: options, hotkeys and on/off): `l` moves to the next button and `h` moves back. `Enter` uses the button you are on. On the row itself, `Enter` flips the on/off switch;
 - `Escape` in a text box or a dropdown goes back to its row. The next `Escape` goes to the tab list, and the next one closes Settings;
 - `h` goes back a page (for example from a plugin's sub-page), then to the tab list. `l` or `Enter` on a tab goes back in;
+- `q` closes Settings. `Escape` also closes them: from a setting, the first `Escape` goes to the tab list and the next one closes Settings. `Ctrl+,` opens Settings again;
 - `H` / `L` open the tab above / below, from anywhere in Settings, and take you to its first setting;
 - `Ctrl+o` goes back to the tab you were on before, like Back in a browser. `Ctrl+i` goes forward again;
 - `gi` goes to the search box;
