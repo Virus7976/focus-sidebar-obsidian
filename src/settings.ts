@@ -9,6 +9,8 @@ export interface SidebarJumpSettings {
 	settingsKeys: boolean;
 	/** Let Settings put the cursor in a search box by itself. Off: only gi or / does. */
 	focusSearch: boolean;
+	/** Show a note when a key in a side bar is skipped, and why. For bug reports. */
+	explainKeys: boolean;
 	collapseOnReturn: boolean;
 	flash: boolean;
 	showWhatsNew: boolean;
@@ -24,6 +26,7 @@ export const DEFAULT_SETTINGS: SidebarJumpSettings = {
 	vimKeys: true,
 	settingsKeys: true,
 	focusSearch: false,
+	explainKeys: false,
 	collapseOnReturn: false,
 	flash: true,
 	showWhatsNew: true,
@@ -148,7 +151,14 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 			},
 			{
 				type: "group",
-				items: [toggle("Show what's new after an update", "Open the list of changes once after each update.", "showWhatsNew")],
+				items: [
+					toggle("Show what's new after an update", "Open the list of changes once after each update.", "showWhatsNew"),
+					toggle(
+						"Explain skipped keys",
+						"For a bug report. When a Vim key in a side bar does nothing, a short note tells you why. Turn it off again when you are done.",
+						"explainKeys",
+					),
+				],
 			},
 		];
 	}

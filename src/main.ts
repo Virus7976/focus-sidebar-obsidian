@@ -44,6 +44,23 @@ const CURSOR = "sidebar-jump-cursor";
 /** Things that own the keyboard while they are open. */
 const OVERLAY = ".menu, .modal-container, .suggestion-container";
 const SIDE_BAR = ".mod-sidedock, .workspace-drawer";
+
+/**
+ * A real menu, modal or pop-up list: shown, and not part of a pane. A plugin may leave a hidden one on
+ * the page, or use the same class name inside its own view; those must not block the keys.
+ */
+function overlay(el: Element): boolean {
+	return (el as HTMLElement).isShown?.() !== false && !el.closest(".workspace, .workspace-drawer, .status-bar");
+}
+
+function overlayOpen(doc: Document, sel: string): boolean {
+	return Array.from(doc.body.querySelectorAll(sel)).some(overlay);
+}
+
+function inOverlay(el: Element): boolean {
+	const o = el.closest(OVERLAY);
+	return !!o && overlay(o);
+}
 /** Ctrl keys the Vim keys use: half and whole pages. */
 const CTRL_KEYS = ["d", "u", "f", "b"];
 /** In Settings also Ctrl+o and Ctrl+i: back and forward through the tabs you opened. */
@@ -111,6 +128,8 @@ export default class SidebarJumpPlugin extends Plugin {
 			}),
 		);
 		this.registerDomEvent(activeDocument, "keydown", (e) => this.onKey(e));
+		// Explain skipped keys: a key that never reached onKey was stopped by someone else.
+		this.registerDomEvent(window, "keydown", (e) => this.watchKey(e), { capture: true });
 		this.watchOverlays();
 		this.watchSettings();
 		this.app.workspace.onLayoutReady(() => void this.whatsNewAfterUpdate());
@@ -347,20 +366,56 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.register(() => observer.disconnect());
 	}
 
+	/** A key the Vim keys may want, for Explain skipped keys. */
+	private explainable(e: KeyboardEvent): boolean {
+		return this.settings.explainKeys && !e.altKey && !e.metaKey && !e.ctrlKey && e.key.length === 1 && e.key !== " ";
+	}
+
+	/** Explain skipped keys: say why a key in a side bar did nothing. */
+	private why(e: KeyboardEvent, reason: string) {
+		if (!this.explainable(e)) return;
+		const el = e.target as HTMLElement;
+		const where = `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : ""}`;
+		new Notice(`Sidebar Jump skipped "${e.key}": ${reason} (focus: ${where})`, 6000);
+	}
+
+	private seenKey: KeyboardEvent | null = null;
+
+	/** The keys are meant for a side pane: the focus or the active pane is in a side bar. */
+	private sideIsActive(el: Element): boolean {
+		const active = this.activeLeaf();
+		return !!el.closest(SIDE_BAR) || !!(active && this.sideOf(active));
+	}
+
+	/** Explain skipped keys: a side bar key that never reaches the plugin was stopped by another handler. */
+	private watchKey(e: KeyboardEvent) {
+		if (!this.explainable(e)) return;
+		const el = e.target as HTMLElement;
+		if (typeof el?.closest !== "function" || !this.sideIsActive(el)) return;
+		window.setTimeout(() => {
+			if (this.seenKey !== e) this.why(e, e.defaultPrevented ? "another plugin or Obsidian used the key first" : "another plugin stopped the key before it reached Sidebar Jump");
+		}, 0);
+	}
+
 	private onKey(e: KeyboardEvent) {
+		this.seenKey = e;
 		if (e.isComposing || e.metaKey || e.altKey) return;
 		if (e.ctrlKey && !CTRL_KEYS.includes(e.key)) return;
-		if (e.defaultPrevented) return;
+		if (e.defaultPrevented) return this.why(e, "another plugin or Obsidian used the key first");
 		// Where the key was pressed. A menu that Escape just closed is gone from the page now.
 		const el = e.target as HTMLElement;
 		if (this.overlayClosedAt >= e.timeStamp && e.key === "Escape") return this.stayAfterMenu();
-		if (!el.isConnected || el.closest(OVERLAY) || this.overlayClosedAt >= e.timeStamp) return;
+		if (!el.isConnected || inOverlay(el)) return this.why(e, "the focus is in a menu or pop-up");
+		if (this.overlayClosedAt >= e.timeStamp) return this.why(e, "a menu just closed");
 		// Pop-up suggestions keep focus in their text box, so check the page for them too.
-		if (activeDocument.body.querySelector(".suggestion-container")) return;
+		if (overlayOpen(activeDocument, ".suggestion-container")) return this.why(e, "a list of suggestions is open");
 		// The file list has its own Escape. It runs first and makes the note active, with no cursor in it.
 		// Obsidian tells plugins about that change only later, so activeSide still names the file list.
 		const leaf = this.focusedSideLeaf(el) ?? (e.key === "Escape" && el === activeDocument.body ? this.activeSide : null);
-		if (!leaf) return this.optedInKey(e, el);
+		if (!leaf) {
+			if (this.sideIsActive(el)) this.why(e, el.closest(SIDE_BAR) ? "the focus is in the side bar, but not in a pane" : "the side pane is active, but the focus is outside the side bar");
+			return this.optedInKey(e, el);
+		}
 
 		const typing = isTextBox(el);
 
@@ -377,7 +432,8 @@ export default class SidebarJumpPlugin extends Plugin {
 			else this.goBack();
 			return;
 		}
-		if (typing || el.isContentEditable || !this.settings.vimKeys) return;
+		if (typing || el.isContentEditable) return this.why(e, "the focus is in a text box");
+		if (!this.settings.vimKeys) return this.why(e, "Vim keys are off");
 		const container = leaf.view.containerEl;
 		const list = this.listFor(leaf);
 		// After a click on the pane's tab, the cursor is on the page, not in the pane. A plugin pane listens
@@ -405,6 +461,7 @@ export default class SidebarJumpPlugin extends Plugin {
 			}
 		}
 		if (this.motions.key(e, list, this.actionsFor(leaf), container)) e.preventDefault();
+		else this.why(e, `no move for this key here (${list.constructor.name}, ${list.rows().length} rows)`);
 	}
 
 	/**
@@ -756,13 +813,13 @@ export default class SidebarJumpPlugin extends Plugin {
 		const el = e.target as HTMLElement;
 		const doc = el.doc;
 		// Pop-up lists (the command palette, link suggestions) and menus keep their own keys.
-		if (doc.body.querySelector(".menu, .suggestion-container")) return;
+		if (overlayOpen(doc, ".menu, .suggestion-container")) return;
 		// Escape is left to the window (the wrapped Settings Escape, or the modal closing).
 		if (e.key === "Escape" || isTyping(el) || el.closest("[data-sidebar-jump-ignore]")) return;
 
 		const setting = (this.app as unknown as { setting?: SettingsModal }).setting;
 		const settingsRoot = setting?.modalEl;
-		const modals = Array.from(doc.body.querySelectorAll<HTMLElement>(".modal-container")).filter((m) => !settingsRoot || !m.contains(settingsRoot));
+		const modals = Array.from(doc.body.querySelectorAll<HTMLElement>(".modal-container")).filter((m) => (!settingsRoot || !m.contains(settingsRoot)) && overlay(m));
 		const top = modals[modals.length - 1];
 		// No pop-up over it: Settings (in their own window, or over the app).
 		if (!top) {
@@ -813,7 +870,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		const arrow = ({ j: "ArrowDown", k: "ArrowUp", h: "ArrowLeft", l: "ArrowRight" } as Record<string, string>)[e.key];
 		if (!arrow || e.ctrlKey || e.shiftKey || !this.settings.vimKeys) return false;
 		const doc = (e.target as HTMLElement).doc;
-		if (!doc.body.querySelector(".menu")) return false;
+		if (!overlayOpen(doc, ".menu")) return false;
 		const keymap = (this.app as unknown as { keymap?: { windowScopes?: WeakMap<Window, { scope?: { keys?: { key: string | null; modifiers?: string | null; func?: (evt: KeyboardEvent, ctx: unknown) => unknown }[] } }> } }).keymap;
 		const top = keymap?.windowScopes?.get(doc.win)?.scope;
 		const handler = top?.keys?.find((k) => k.key === arrow && !k.modifiers);

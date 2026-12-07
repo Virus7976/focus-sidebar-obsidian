@@ -1,5 +1,12 @@
 # What's new
 
+## 1.3.4 (7 Dec 2026)
+
+**j and k are no longer blocked by a hidden pop-up.**
+
+- Some plugins leave a hidden menu or list of suggestions on the page. The plugin then thought a pop-up was open, and skipped `j` and `k` in the side bar. Now it only counts pop-ups you can see.
+- New setting **Explain skipped keys**, at the bottom of the settings. When a key in a side bar does nothing, a short note tells you why. Use it to report a bug. Turn it off again when you are done.
+
 ## 1.3.3 (7 Dec 2026)
 
 **Read long pop-ups with j and k.**

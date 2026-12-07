@@ -151,6 +151,7 @@ To open the right-click menu with the keyboard:
 | Flash the pane when you jump in | On | A short flash shows which pane has the keyboard, when you jump in and when you click a side bar tab. It fades at once and does not stay. |
 | Highlight colour | Obsidian purple | The colour of the flash and of the ring on the row you are on: Obsidian purple, your theme's accent colour, or any colour you pick. |
 | Show what's new after an update | On | Open the list of changes once after each update. |
+| Explain skipped keys | Off | When a key in a side bar does nothing, a short note tells you why. For bug reports. |
 
 ## For plugin authors
 
