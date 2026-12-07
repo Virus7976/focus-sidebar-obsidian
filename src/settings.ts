@@ -9,6 +9,9 @@ export interface SidebarJumpSettings {
 	collapseOnReturn: boolean;
 	flash: boolean;
 	showWhatsNew: boolean;
+	/** purple: Obsidian's purple. accent: the theme's accent. custom: customColor. */
+	highlight: "purple" | "accent" | "custom";
+	customColor: string;
 	/** The last version that ran, for What's new. Not shown in settings. */
 	seenVersion: string;
 }
@@ -19,10 +22,12 @@ export const DEFAULT_SETTINGS: SidebarJumpSettings = {
 	collapseOnReturn: false,
 	flash: true,
 	showWhatsNew: true,
+	highlight: "purple",
+	customColor: "#8a5cf5",
 	seenVersion: "",
 };
 
-type Toggles = Exclude<keyof SidebarJumpSettings, "seenVersion">;
+type Toggles = Exclude<keyof SidebarJumpSettings, "seenVersion" | "highlight" | "customColor">;
 
 export class SidebarJumpSettingTab extends PluginSettingTab {
 	constructor(
@@ -33,12 +38,17 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 	}
 
 	getControlValue(key: string): unknown {
-		return this.plugin.settings[key as Toggles];
+		return this.plugin.settings[key as keyof SidebarJumpSettings];
 	}
 
 	async setControlValue(key: string, value: unknown) {
-		this.plugin.settings[key as Toggles] = value === true;
+		const s = this.plugin.settings;
+		if (key === "highlight") s.highlight = value === "accent" || value === "custom" ? value : "purple";
+		else if (key === "customColor") s.customColor = typeof value === "string" ? value : s.customColor;
+		else s[key as Toggles] = value === true;
 		await this.plugin.saveSettings();
+		// The colour picker shows only for a custom colour.
+		if (key === "highlight") this.update();
 	}
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
@@ -59,6 +69,21 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 					),
 					toggle("Close the side bar on return", "If the side bar was closed before you jumped in, close it again when you go back.", "collapseOnReturn"),
 					toggle("Flash the pane when you jump in", "A short flash shows which side bar pane has the keyboard. It fades at once.", "flash"),
+					{
+						name: "Highlight colour",
+						desc: "The colour of the flash and of the ring on the row you are on.",
+						control: {
+							type: "dropdown",
+							key: "highlight",
+							options: { purple: "Obsidian purple", accent: "My theme's accent colour", custom: "Pick a colour" },
+						},
+					},
+					{
+						name: "Colour",
+						desc: "Your highlight colour.",
+						visible: () => this.plugin.settings.highlight === "custom",
+						control: { type: "color", key: "customColor" },
+					},
 				],
 			},
 			{

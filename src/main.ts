@@ -15,6 +15,30 @@ interface Spot {
 	previewScroll: number | null;
 }
 
+/** Internal part of the file list that Obsidian does not type. Checked before each use. */
+interface Tree {
+	activeDom?: TreeItem | null;
+	focusedItem?: TreeItem | null;
+	root?: TreeItem;
+	setFocusedItem?(item: TreeItem): void;
+}
+interface TreeItem {
+	selfEl?: HTMLElement;
+	vChildren?: { children?: TreeItem[] };
+}
+
+/** The tree item drawn by a row element, or null. */
+function itemOf(root: TreeItem | undefined, row: Element | null): TreeItem | null {
+	if (!root || !row) return null;
+	const todo = [root];
+	for (let i = 0; i < todo.length && i < MAX_ROWS; i++) {
+		const item = todo[i];
+		if (item.selfEl === row) return item;
+		todo.push(...(item.vChildren?.children ?? []));
+	}
+	return null;
+}
+
 /** The CodeMirror view under a note editor. */
 function cmOf(view: MarkdownView): EditorView | null {
 	return (view.editor as unknown as { cm?: EditorView }).cm ?? null;
@@ -32,6 +56,9 @@ const DOUBLE_KEY_MS = 600;
 const MAX_ROWS = 20000;
 const FLASH = "sidebar-jump-flash";
 const FLASH_MS = 700;
+const COLOR_VAR = "--sidebar-jump-color";
+/** Obsidian's own purple, the default accent. */
+const PURPLE = "#8a5cf5";
 
 /** By tag name: works in every window and every Obsidian version. */
 function isTextBox(el: Element): boolean {
@@ -48,11 +75,14 @@ export default class SidebarJumpPlugin extends Plugin {
 	private lastG = 0;
 	/** When a menu, modal or pop-up last closed, on the event clock. */
 	private overlayClosedAt = -1;
+	/** The side bar pane that is active, by Obsidian's event. The event comes a moment after the change. */
+	private activeSide: WorkspaceLeaf | null = null;
 	/** Elements this plugin made focusable; set back on unload. */
 	private madeFocusable = new Set<HTMLElement>();
 
 	async onload() {
 		await this.loadSettings();
+		this.applyColor();
 		this.addSettingTab(new SidebarJumpSettingTab(this.app, this));
 
 		this.addCommand({ id: "focus-left", name: "Focus left side bar", callback: () => void this.focusSide("left") });
@@ -65,6 +95,7 @@ export default class SidebarJumpPlugin extends Plugin {
 			this.app.workspace.on("active-leaf-change", (leaf) => {
 				if (!leaf) return;
 				const side = this.sideOf(leaf);
+				this.activeSide = side ? leaf : null;
 				if (side) this.lastSideLeaf[side] = leaf;
 				// You are back in a note by other means: the saved spot is old now.
 				else this.spot = null;
@@ -86,6 +117,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	onunload() {
+		activeDocument.body.style.removeProperty(COLOR_VAR);
 		this.setCursor(null);
 		activeDocument.querySelectorAll(`.${FLASH}`).forEach((el) => el.removeClass(FLASH));
 		for (const el of this.madeFocusable) el.removeAttribute("tabindex");
@@ -98,6 +130,14 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	async saveSettings() {
 		await this.saveData(this.settings);
+		this.applyColor();
+	}
+
+	/** The highlight colour, as a CSS variable the styles read. */
+	applyColor() {
+		const s = this.settings;
+		const color = s.highlight === "accent" ? "var(--interactive-accent)" : s.highlight === "custom" && /^#[0-9a-f]{3,8}$/i.test(s.customColor) ? s.customColor : PURPLE;
+		activeDocument.body.style.setProperty(COLOR_VAR, color);
 	}
 
 	// ---------- Jump in and back ----------
@@ -180,7 +220,23 @@ export default class SidebarJumpPlugin extends Plugin {
 		await this.app.workspace.revealLeaf(leaf);
 		this.app.workspace.setActiveLeaf(leaf, { focus: true });
 		this.focusInside(leaf);
+		this.markStart(leaf);
 		this.flash(leaf);
+	}
+
+	/**
+	 * Mark a row at once, so you see where you are before the first key.
+	 * The file list marks the open note, the outline the heading you are in.
+	 * Other lists mark their first row on the first key.
+	 */
+	private markStart(leaf: WorkspaceLeaf) {
+		const view = leaf.view as unknown as { tree?: Tree; activeDom?: TreeItem | null };
+		const tree = view.tree;
+		if (!tree?.setFocusedItem) return;
+		// The open note or heading first, where you just came from. Else the row you left last time.
+		const active = leaf.view.containerEl.querySelector(".tree-item-self.is-active");
+		const start = view.activeDom ?? tree.activeDom ?? itemOf(tree.root, active) ?? tree.focusedItem;
+		if (start && (start !== tree.focusedItem || !this.nativeRow(leaf.view.containerEl))) tree.setFocusedItem(start);
 	}
 
 	/** A short flash, so you see where the keyboard went. It does not stay. */
@@ -269,7 +325,9 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (!el.isConnected || el.closest(OVERLAY) || this.overlayClosedAt >= e.timeStamp) return;
 		// Pop-up suggestions keep focus in their text box, so check the page for them too.
 		if (activeDocument.body.querySelector(".suggestion-container")) return;
-		const leaf = this.focusedSideLeaf(el);
+		// The file list has its own Escape. It runs first and makes the note active, with no cursor in it.
+		// Obsidian tells plugins about that change only later, so activeSide still names the file list.
+		const leaf = this.focusedSideLeaf(el) ?? (e.key === "Escape" && el === activeDocument.body ? this.activeSide : null);
 		if (!leaf) return;
 
 		const typing = isTextBox(el);

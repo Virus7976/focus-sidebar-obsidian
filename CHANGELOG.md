@@ -1,5 +1,13 @@
 # What's new
 
+## 1.0.3 (7 Dec 2026)
+
+**You see where you are, and Escape always goes back.**
+
+- When you jump in, the file list marks the note you came from, and the outline marks the heading you are in. Before, nothing was marked until you pressed a key.
+- `Escape` in the file list now puts your cursor back in the note. Before, Obsidian's own `Escape` went to the note first but left the cursor out of it.
+- New setting: **Highlight colour**. Obsidian purple by default, or your theme's accent colour, or any colour you pick. It colours the flash and the ring on your row.
+
 ## 1.0.2 (7 Dec 2026)
 
 **Settings look like the other Obsi plugins.**
