@@ -1,0 +1,10 @@
+{
+	"id": "focus-sidebar",
+	"name": "Focus Sidebar",
+	"version": "1.0.0",
+	"minAppVersion": "1.13.0",
+	"description": "Jump into the left or right side bar with the keyboard, move there with Vim keys, and jump back to the exact place you were writing.",
+	"author": "Virus7976",
+	"authorUrl": "https://github.com/Virus7976",
+	"isDesktopOnly": false
+}
