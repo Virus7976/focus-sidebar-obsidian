@@ -12,6 +12,8 @@ const ctx = await esbuild.context({
   sourcemap: prod ? false : "inline",
   treeShaking: true,
   outfile: "main.js",
+  // CHANGELOG.md goes into main.js as text, for "What's new".
+  loader: { ".md": "text" },
 });
 
 if (prod) {

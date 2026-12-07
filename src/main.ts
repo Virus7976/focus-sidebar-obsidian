@@ -2,6 +2,7 @@ import type { StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { EditorSelection, MarkdownView, Notice, Plugin, View, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
+import { compareVersions, WhatsNewModal } from "./whatsNew";
 
 type Side = "left" | "right";
 
@@ -71,6 +72,17 @@ export default class SidebarJumpPlugin extends Plugin {
 		);
 		this.registerDomEvent(activeDocument, "keydown", (e) => this.onKey(e));
 		this.watchOverlays();
+		this.app.workspace.onLayoutReady(() => void this.whatsNewAfterUpdate());
+	}
+
+	/** After an update, show what changed, once. Not on a fresh install. */
+	private async whatsNewAfterUpdate() {
+		const now = this.manifest.version;
+		const was = this.settings.seenVersion;
+		if (was === now) return;
+		this.settings.seenVersion = now;
+		await this.saveSettings();
+		if (was && this.settings.showWhatsNew && compareVersions(now, was) > 0) new WhatsNewModal(this, was).open();
 	}
 
 	onunload() {

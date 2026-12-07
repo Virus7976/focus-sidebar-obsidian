@@ -14,7 +14,7 @@ Obsidian can open a side bar, but it cannot take you back to where you were. Thi
 - can close the side bar again when you go back;
 - loads on mobile.
 
-It is small (one file, about 17 KB), has no dependencies, and does nothing until you use it.
+It is small (one file, about 24 KB), has no dependencies, and does nothing until you use it.
 
 ## Commands
 
@@ -26,14 +26,14 @@ It is small (one file, about 17 KB), has no dependencies, and does nothing until
 | Toggle focus: right side bar / back | The same, for the right side bar. |
 | Go back to where I was | Back to the note, cursor, selection and scroll you left. |
 
-The plugin sets no hotkeys. Set them in **Settings → Hotkeys**. Some ideas:
+The plugin sets no hotkeys by itself. In **Settings → Sidebar Jump → Keys**, **Use suggested keys** gives:
 
 | Hotkey | Command |
 | --- | --- |
-| `Ctrl/Cmd + Shift + E` | Toggle focus: left side bar / back |
-| `Ctrl/Cmd + Shift + O` | Toggle focus: right side bar / back |
+| `Alt + Shift + H` | Toggle focus: left side bar / back |
+| `Alt + Shift + L` | Toggle focus: right side bar / back |
 
-Check that a hotkey is free before you use it.
+A key another command already uses is skipped. Change any key in **Settings → Hotkeys**.
 
 ## Keys inside a side bar
 
@@ -67,6 +67,7 @@ The keys never fire while you type in a text box, a note editor, a menu, a modal
 | Vim keys in side bars | On | The keys in the table above. Turn off to keep only the commands. |
 | Close the side bar on return | Off | If the side bar was closed before you jumped in, close it again when you go back. |
 | Flash the pane when you jump in | On | A short flash shows which pane has the keyboard. It fades at once and does not stay. |
+| Show what's new after an update | On | Open the list of changes once after each update. |
 
 ## Mobile
 
