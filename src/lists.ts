@@ -186,3 +186,144 @@ export class SettingsList implements List {
 		return row as HTMLElement;
 	}
 }
+
+// ---------- Any window: stops ----------
+
+/**
+ * Things you can move to and use in any window, with no setup by the plugin that made it:
+ * settings rows, buttons, links, switches, text boxes, tabs. Plugin authors can add their own
+ * with data-sidebar-jump-row (see README, "For plugin authors").
+ */
+const STOP =
+	"[data-sidebar-jump-row], .setting-item, button, a[href], input:not([type='hidden']), select, textarea, .clickable-icon, .checkbox-container, " +
+	"[role='button'], [role='tab'], [role='option'], [role='menuitem'], [role='link'], [role='checkbox'], [role='switch'], [role='treeitem'], " +
+	"[tabindex]:not([tabindex='-1']), summary, .tree-item-self";
+/** A stop's own parts are not stops of their own: a settings row is one stop, with its controls inside. */
+const OWNER = "[data-sidebar-jump-row], .setting-item";
+const RING = "sidebar-jump-stop";
+const TEXT_INPUT = /^(text|search|email|url|tel|password|number|date|time|datetime-local|month|week)$/;
+
+let ringEl: HTMLElement | null = null;
+
+/** Remove the ring from the page, for unload. */
+export function clearRing() {
+	ringEl?.removeClass(RING);
+	ringEl = null;
+}
+
+/** True for an element you type into. */
+export function isTyping(el: Element): boolean {
+	// A dropdown is not typed into: j and k move on from it, Enter opens it.
+	if (el.tagName === "TEXTAREA") return true;
+	if (el.tagName === "INPUT") return TEXT_INPUT.test((el as HTMLInputElement).type || "text");
+	return (el as HTMLElement).isContentEditable;
+}
+
+export class StopList implements List {
+	constructor(
+		private root: HTMLElement,
+		/** Elements this plugin gave a tabindex to, so unload can take it away again. */
+		private madeFocusable: Set<HTMLElement>,
+	) {}
+
+	rows(): Element[] {
+		const out: HTMLElement[] = [];
+		const seen = new Set<Element>();
+		for (const el of Array.from(this.root.querySelectorAll<HTMLElement>(STOP))) {
+			if (out.length >= MAX_ROWS) break;
+			if (el.closest("[data-sidebar-jump-ignore], .modal-close-button") || el.hasClass("modal-close-button")) continue;
+			if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" || !el.isShown()) continue;
+			// A control inside a settings row (or a marked row) belongs to that row.
+			const owner = el.parentElement?.closest<HTMLElement>(OWNER);
+			const stop = owner && this.root.contains(owner) ? owner : el;
+			if (seen.has(stop)) continue;
+			// A stop inside another stop (an icon in a button) is part of it.
+			if (stop !== el || !out.some((o) => o.contains(stop))) {
+				seen.add(stop);
+				out.push(stop);
+			}
+		}
+		return out;
+	}
+	current(rows: Element[]): number {
+		const a = this.root.doc.activeElement;
+		let i = a && a !== this.root.doc.body ? rows.findIndex((r) => r === a || r.contains(a)) : -1;
+		if (i < 0 && ringEl) i = rows.indexOf(ringEl);
+		return i;
+	}
+	go(row: Element) {
+		const el = row as HTMLElement;
+		if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) {
+			el.setAttribute("tabindex", "-1");
+			this.madeFocusable.add(el);
+		}
+		el.focus({ preventScroll: true });
+		el.scrollIntoView({ block: "nearest" });
+		if (ringEl !== el) {
+			ringEl?.removeClass(RING);
+			ringEl = el;
+		}
+		el.addClass(RING);
+	}
+	label(row: Element): string {
+		const own = row.getAttribute("data-sidebar-jump-label") ?? row.querySelector(".setting-item-name")?.textContent ?? row.getAttribute("aria-label");
+		const text = own ?? row.textContent ?? "";
+		return (text.trim() || (row as HTMLInputElement).placeholder || row.getAttribute("title") || "").trim();
+	}
+	isGroup(row: Element, rows: Element[], i: number): boolean {
+		if (row.hasAttribute("data-sidebar-jump-group") || row.hasClass("setting-item-heading")) return true;
+		const group = (r: Element | undefined) => r?.closest("[data-sidebar-jump-group-box], .setting-group, section, details, fieldset") ?? null;
+		return i === 0 || group(rows[i - 1]) !== group(row);
+	}
+	scroller(): HTMLElement | null {
+		// The nearest part that scrolls.
+		let el: HTMLElement | null = (ringEl && this.root.contains(ringEl) ? ringEl : this.root.querySelector<HTMLElement>(STOP)) ?? this.root;
+		while (el && el !== this.root.parentElement) {
+			if (el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) return el;
+			el = el.parentElement;
+		}
+		return this.root;
+	}
+	el(row: Element): HTMLElement | null {
+		return row as HTMLElement;
+	}
+	/** The first text box in this window, for gi. */
+	searchBox(): HTMLElement | null {
+		return Array.from(this.root.querySelectorAll<HTMLElement>("input, textarea")).find((i) => isTyping(i) && i.isShown()) ?? null;
+	}
+}
+
+/**
+ * Enter, o or Space on a stop: use it. A switch flips and you stay on the row. A button is pressed.
+ * A dropdown opens. A text box gets the cursor (Escape leaves it again). Anything else is clicked.
+ */
+export function activate(stop: Element) {
+	const el = stop as HTMLElement;
+	if (el.matches(OWNER)) {
+		// Rows that open a page, and Obsidian's own extra buttons, are clicked as a whole.
+		if (el.hasClass("mod-navigable") || el.hasClass("extra-setting-button")) return el.click();
+		const control = Array.from(
+			el.querySelectorAll<HTMLElement>(".checkbox-container, button, select, input:not([type='hidden']), textarea, .clickable-icon, a[href], [role='button'], [role='switch'], [role='checkbox']"),
+		).find((c) => c.isShown() && !(c as HTMLButtonElement).disabled);
+		if (!control) return el.click();
+		use(control);
+		// A switch flips and you stay on its row, so j and k go on from there.
+		if (control.matches(".checkbox-container, [role='switch'], [role='checkbox'], input[type='checkbox']") && el.isConnected) el.focus({ preventScroll: true });
+		return;
+	}
+	use(el);
+}
+
+function use(el: HTMLElement) {
+	if (el.tagName === "SELECT") {
+		el.focus();
+		try {
+			(el as HTMLSelectElement).showPicker();
+		} catch {
+			// Older Electron: the dropdown has focus; arrow keys change it.
+		}
+		return;
+	}
+	if (isTyping(el) || (el.tagName === "INPUT" && (el as HTMLInputElement).type === "range")) return el.focus();
+	el.click();
+}

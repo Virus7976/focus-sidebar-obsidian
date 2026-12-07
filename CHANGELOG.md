@@ -1,5 +1,19 @@
 # What's new
 
+## 1.2.0 (7 Dec 2026)
+
+**Move through Settings, plugin settings and pop-ups with the keyboard.**
+
+- In Settings, `j` and `k` now stop on every setting, also in other plugins' settings and on their own buttons.
+- `Enter`, `o` or `Space` uses the row: it flips a switch, clicks a button, opens a dropdown, or puts the cursor in a text box. After a switch, you stay on the row.
+- `Escape` in a text box or a dropdown goes back to its row. The next `Escape` goes to the tab list.
+- `H` and `L` open the tab above or below. `Ctrl+o` goes back to the tab you were on before, like Back in a browser. `Ctrl+i` goes forward again.
+- `h` goes back a page (for example from Keys to Sidebar Jump), then to the tab list.
+- `gi` goes to the search box of the window you are in. `/` does the same in a side bar.
+- Pop-ups: `j`, `k`, `f`, `G`, `Enter` and the other keys work in other plugins' pop-up windows too.
+- Side bar panes with no list (only buttons and boxes) now move between their buttons.
+- Plugin authors can mark their own views and rows. See **For plugin authors** in the README.
+
 ## 1.1.0 (7 Dec 2026)
 
 **Many more Vim keys, and Vim keys in Settings.**

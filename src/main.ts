@@ -3,7 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { EditorSelection, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, View, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
-import { type List, MAX_ROWS, RowList, SettingsList, type Tree, type TreeItem, TreeList } from "./lists";
+import { activate, clearRing, isTyping, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 
@@ -44,6 +44,8 @@ const OVERLAY = ".menu, .modal-container, .suggestion-container";
 const SIDE_BAR = ".mod-sidedock, .workspace-drawer";
 /** Ctrl keys the Vim keys use: half and whole pages. */
 const CTRL_KEYS = ["d", "u", "f", "b"];
+/** In Settings also Ctrl+o and Ctrl+i: back and forward through the tabs you opened. */
+const SETTINGS_CTRL_KEYS = [...CTRL_KEYS, "o", "i"];
 const FLASH = "sidebar-jump-flash";
 const FLASH_MS = 700;
 const COLOR_VAR = "--sidebar-jump-color";
@@ -63,6 +65,8 @@ export default class SidebarJumpPlugin extends Plugin {
 	private lastSideLeaf: Record<Side, WorkspaceLeaf | null> = { left: null, right: null };
 	private cursorEl: HTMLElement | null = null;
 	private motions = new Motions();
+	/** Settings tabs you opened, for Ctrl+o and Ctrl+i. */
+	private tabHistory = { ids: [] as string[], at: -1, moving: false };
 	/** After a menu closes, Obsidian may briefly make the note active; keep the saved spot until then. */
 	private keepSpotUntil = 0;
 	/** Side pane key scopes that hold Ctrl+d/u/f/b for the Vim keys; given back on unload. */
@@ -122,6 +126,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		}
 		this.claimed.clear();
 		this.motions.reset();
+		clearRing();
 		activeDocument.body.style.removeProperty(COLOR_VAR);
 		this.setCursor(null);
 		activeDocument.querySelectorAll(`.${FLASH}`).forEach((el) => el.removeClass(FLASH));
@@ -337,7 +342,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		// The file list has its own Escape. It runs first and makes the note active, with no cursor in it.
 		// Obsidian tells plugins about that change only later, so activeSide still names the file list.
 		const leaf = this.focusedSideLeaf(el) ?? (e.key === "Escape" && el === activeDocument.body ? this.activeSide : null);
-		if (!leaf) return;
+		if (!leaf) return this.optedInKey(e, el);
 
 		const typing = isTextBox(el);
 
@@ -402,11 +407,41 @@ export default class SidebarJumpPlugin extends Plugin {
 		}, 0);
 	}
 
+	/**
+	 * A view in the main area that a plugin marked with data-sidebar-jump: the Vim keys work there too.
+	 * Other main-area views (notes, canvas, graph) are never touched; they have keys of their own.
+	 */
+	private optedInKey(e: KeyboardEvent, el: HTMLElement) {
+		if (!this.settings.vimKeys || isTyping(el) || e.key === "Escape") return;
+		const view = this.activeLeaf()?.view;
+		const box = view?.containerEl.querySelector<HTMLElement>("[data-sidebar-jump]") ?? (view?.containerEl.hasAttribute("data-sidebar-jump") ? view.containerEl : null);
+		if (!box || !(el === el.doc.body || box.contains(el) || view?.containerEl.contains(el))) return;
+		if (el.closest("[data-sidebar-jump-ignore]")) return;
+		const list = new StopList(box, this.madeFocusable);
+		const act: Actions = {
+			open: () => {
+				const rows = list.rows();
+				const row = rows[list.current(rows)];
+				if (!row) return false;
+				activate(row);
+				return true;
+			},
+			search: () => this.focusBox(list.searchBox()),
+			help: () => new HelpModal(this.app).open(),
+		};
+		if (this.motions.key(e, list, act, box)) e.preventDefault();
+	}
+
 	/** The rows of a pane: its tree if it has one, else its plain rows with the plugin's own ring. */
 	private listFor(leaf: WorkspaceLeaf): List {
 		const container = leaf.view.containerEl;
 		const tree = (leaf.view as unknown as { tree?: Tree }).tree;
 		if (tree?.root && tree.setFocusedItem) return new TreeList(tree, container);
+		// A plugin pane with no list rows: move between its buttons, links and controls instead.
+		if (!container.querySelector(ROW)) {
+			const stops = new StopList(container, this.madeFocusable);
+			if (stops.rows().length) return stops;
+		}
 		return new RowList(
 			container,
 			ROW,
@@ -447,9 +482,10 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			open: () => {
-				const { row } = here();
+				const { l, row } = here();
 				if (!row) return false;
-				(row as HTMLElement).click();
+				if (l instanceof StopList) activate(row);
+				else (row as HTMLElement).click();
 				return true;
 			},
 			tab: (by, to) => void this.cycleTab(leaf, by, to),
@@ -544,6 +580,31 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.register(() => {
 			if (setting.onOpen !== own) setting.onOpen = own;
 		});
+
+		// Remember the tabs you open, for Ctrl+o (back) and Ctrl+i (forward).
+		const openTab = setting.openTab;
+		if (openTab) {
+			const history = this.tabHistory;
+			setting.openTab = function (this: SettingsModal, tab: SettingsTab) {
+				const r = openTab.call(this, tab);
+				if (!history.moving && tab?.id && history.ids[history.at] !== tab.id) {
+					history.ids.splice(history.at + 1);
+					history.ids.push(tab.id);
+					if (history.ids.length > 50) history.ids.shift();
+					history.at = history.ids.length - 1;
+				}
+				return r;
+			};
+			this.register(() => (setting.openTab = openTab));
+		}
+
+		// Ctrl keys are app hotkeys too (Ctrl+O opens the quick switcher). Settings' own key scope is asked
+		// first, so claim them there; they then reach the Vim keys. Only while Settings are open.
+		const scope = setting.scope as unknown as Scope | undefined;
+		if (scope?.register) {
+			const handlers = [...CTRL_KEYS, "o", "i"].map((key) => scope.register(["Ctrl"], key, () => (this.settings.settingsKeys ? undefined : true)));
+			this.register(() => handlers.forEach((h) => scope.unregister(h)));
+		}
 		this.listenIn(activeDocument);
 
 		// Settings close on Escape before any plugin sees the key. Wrap that Escape: in the empty
@@ -562,6 +623,15 @@ export default class SidebarJumpPlugin extends Plugin {
 						return false;
 					}
 				}
+				// A text box in a tab's settings: the first Escape leaves it and stays on its row.
+				const active = doc?.activeElement as HTMLElement | null | undefined;
+				const content = setting.modalEl?.querySelector<HTMLElement>(".vertical-tab-content-container");
+				if (this.settings.settingsKeys && active && active !== search && content?.contains(active) && (isTyping(active) || active.tagName === "SELECT")) {
+					const row = active.closest<HTMLElement>(".setting-item, [data-sidebar-jump-row]");
+					active.blur();
+					if (row) new StopList(content, this.madeFocusable).go(row);
+					return false;
+				}
 				// A half-typed key (f, g, a count) is cancelled first.
 				if (this.settings.settingsKeys && this.motions.cancel()) return false;
 				return close.call(setting.scope, evt, ctx);
@@ -573,33 +643,158 @@ export default class SidebarJumpPlugin extends Plugin {
 	private listenIn(doc: Document | undefined) {
 		if (!doc || this.listening.has(doc)) return;
 		this.listening.add(doc);
-		this.registerDomEvent(doc, "keydown", (e) => this.onSettingsKey(e), { capture: true });
+		this.registerDomEvent(doc, "keydown", (e) => this.onPageKey(e), { capture: true });
 	}
 
-	private onSettingsKey(e: KeyboardEvent) {
-		const setting = (this.app as unknown as { setting?: SettingsModal }).setting;
-		const root = setting?.modalEl;
-		const el = e.target as HTMLElement;
-		if (!setting || !root || !root.isConnected || !root.contains(el)) return;
+	/** Keys in the Settings window and in pop-up windows (modals), in any of Obsidian's windows. */
+	private onPageKey(e: KeyboardEvent) {
 		if (e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
-		if (e.ctrlKey && !CTRL_KEYS.includes(e.key)) return;
+		if (e.ctrlKey && !SETTINGS_CTRL_KEYS.includes(e.key)) return;
 		if (!this.settings.settingsKeys) return;
-		// A menu or a second modal over Settings owns the keys.
-		if (root.doc.body.querySelector(".menu, .suggestion-container")) return;
+		const el = e.target as HTMLElement;
+		const doc = el.doc;
+		// Pop-up lists (the command palette, link suggestions) and menus keep their own keys.
+		if (doc.body.querySelector(".menu, .suggestion-container")) return;
+		// Escape is left to the window (the wrapped Settings Escape, or the modal closing).
+		if (e.key === "Escape" || isTyping(el) || el.closest("[data-sidebar-jump-ignore]")) return;
 
-		// Escape is handled by the wrapped Settings Escape (see watchSettings).
-		if (isTextBox(el) || el.isContentEditable || e.key === "Escape") return;
-		const nav = !!el.closest(".vertical-tab-header");
-		if (!nav && !el.closest(".vertical-tab-content-container")) return;
-		// Obsidian handles these itself; take them only with a count or after g.
-		const own = ["j", "k", "h", "l", "G", "Enter", "/", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab"];
-		if (own.includes(e.key) && !this.motions.busy()) return;
-		const host = root;
-		if (this.motions.key(e, new SettingsList(nav, root), {}, host)) {
+		const setting = (this.app as unknown as { setting?: SettingsModal }).setting;
+		const settingsRoot = setting?.modalEl;
+		const modals = Array.from(doc.body.querySelectorAll<HTMLElement>(".modal-container")).filter((m) => !settingsRoot || !m.contains(settingsRoot));
+		const top = modals[modals.length - 1];
+		// No pop-up over it: Settings (in their own window, or over the app).
+		if (!top) {
+			if (setting && settingsRoot?.isConnected && settingsRoot.doc === doc && (settingsRoot.contains(el) || el === doc.body)) this.settingsKey(e, el, setting, settingsRoot);
+			return;
+		}
+		const topModal = top.querySelector<HTMLElement>(".modal") ?? top;
+		// Focus is on the page or inside the top pop-up. Keys in a pop-up under it are not ours.
+		if (el !== doc.body && !top.contains(el)) return;
+
+		const list = new StopList(topModal, this.madeFocusable);
+		const act: Actions = {
+			open: () => {
+				const rows = list.rows();
+				const row = rows[list.current(rows)];
+				if (!row) return false;
+				activate(row);
+				return true;
+			},
+			search: () => this.focusBox(list.searchBox()),
+		};
+		if (this.motions.key(e, list, act, topModal)) {
 			e.preventDefault();
 			e.stopPropagation();
 		}
 	}
+
+	/** Open the tab `by` steps away in the list of tabs, and stay in the same part of Settings. */
+	private settingsNextTab(setting: SettingsModal, root: HTMLElement, by: number, nav: boolean) {
+		const items = new SettingsList(true, root).rows() as HTMLElement[];
+		const at = items.findIndex((i) => i.hasClass("is-active"));
+		const next = items[Math.min(items.length - 1, Math.max(0, at + by))];
+		if (!next || next === items[at]) return;
+		next.click();
+		this.afterTabChange(setting, root, nav);
+	}
+
+	private settingsHistory(setting: SettingsModal, by: number, nav: boolean) {
+		const h = this.tabHistory;
+		const at = h.at + by;
+		const id = h.ids[at];
+		if (!id || !setting.openTabById) return;
+		h.moving = true;
+		try {
+			if (setting.openTabById(id)) h.at = at;
+		} finally {
+			h.moving = false;
+		}
+		if (setting.modalEl) this.afterTabChange(setting, setting.modalEl, nav);
+	}
+
+	/** After a tab change: the cursor goes to the new tab in the list, or to its first setting. */
+	private afterTabChange(setting: SettingsModal, root: HTMLElement, nav: boolean) {
+		window.setTimeout(() => {
+			if (nav) {
+				root.querySelector<HTMLElement>(".vertical-tab-nav-item.is-active")?.focus();
+				return;
+			}
+			const content = root.querySelector<HTMLElement>(".vertical-tab-content-container");
+			if (!content) return;
+			const first = new StopList(content, this.madeFocusable).rows()[0];
+			if (first) new StopList(content, this.madeFocusable).go(first);
+		}, 0);
+	}
+
+	private focusBox(box: HTMLElement | null): boolean {
+		if (!box) return false;
+		box.focus();
+		if (box.tagName === "INPUT") (box as HTMLInputElement).select();
+		return true;
+	}
+
+	private settingsKey(e: KeyboardEvent, el: HTMLElement, setting: SettingsModal, root: HTMLElement) {
+		const nav = !!el.closest(".vertical-tab-header");
+		const content = root.querySelector<HTMLElement>(".vertical-tab-content-container");
+		if (!nav && !content?.contains(el) && el !== el.doc.body) return;
+		const search = () => this.focusBox(setting.searchComponent?.inputEl ?? null);
+		const done = () => {
+			e.preventDefault();
+			e.stopPropagation();
+		};
+
+		// Ctrl+o / Ctrl+i: the tab you were on before / after, like Back and Forward in a browser.
+		if (e.ctrlKey && (e.key === "o" || e.key === "i")) {
+			done();
+			this.settingsHistory(setting, e.key === "o" ? -1 : 1, nav);
+			return;
+		}
+		// H / L: the tab above / below in the list, from anywhere in Settings.
+		if ((e.key === "H" || e.key === "L") && !this.motions.busy()) {
+			done();
+			this.settingsNextTab(setting, root, e.key === "H" ? -1 : 1, nav);
+			return;
+		}
+
+		if (nav) {
+			// The tab list: Obsidian handles j, k, h, l, gg, G, Enter and / itself; add the rest.
+			const own = ["j", "k", "h", "l", "G", "Enter", "/", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab"];
+			if (own.includes(e.key) && !this.motions.busy()) return;
+			if (this.motions.key(e, new SettingsList(true, root), { search }, root)) {
+				e.preventDefault();
+				e.stopPropagation();
+			}
+			return;
+		}
+
+		// The settings of a tab: every row, button and switch, from wherever you are, even on a control.
+		if (!content || e.key === "Tab" || e.key.startsWith("Arrow")) return;
+		const list = new StopList(content, this.madeFocusable);
+		const act: Actions = {
+			open: () => {
+				const rows = list.rows();
+				const row = rows[list.current(rows)];
+				if (!row) return false;
+				activate(row);
+				return true;
+			},
+			// h: back a page in a sub-page, else to the list of tabs.
+			left: () => {
+				if (setting.pageStack?.length) setting.onHistoryBack?.();
+				else setting.focusSidebar?.();
+				return true;
+			},
+			search,
+		};
+		if (this.motions.key(e, list, act, root)) {
+			e.preventDefault();
+			e.stopPropagation();
+		}
+	}
+}
+
+interface SettingsTab {
+	id?: string;
 }
 
 /** Internal parts of the Settings window. Not typed by Obsidian; every use is checked. */
@@ -608,4 +803,9 @@ interface SettingsModal {
 	scope?: { keys?: { key: string | null; modifiers: string | null; func?: (evt: KeyboardEvent, ctx: unknown) => unknown }[] };
 	modalEl?: HTMLElement;
 	searchComponent?: { inputEl: HTMLInputElement };
+	pageStack?: unknown[];
+	openTab?: (tab: SettingsTab) => unknown;
+	openTabById?(id: string): unknown;
+	onHistoryBack?(): void;
+	focusSidebar?(): void;
 }

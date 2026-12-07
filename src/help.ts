@@ -4,7 +4,7 @@ import { App, Modal } from "obsidian";
 const KEYS: [string, string][] = [
 	["j  k", "Down, up. 5j goes down 5 rows."],
 	["h  l", "Fold, unfold. h on a closed row goes to its folder. l on a note opens it."],
-	["Enter  o", "Open the row"],
+	["Enter  o  Space", "Open the row. In Settings and pop-ups: use the switch, button or box on the row."],
 	["gg  G", "First row, last row. 5G goes to row 5."],
 	["f  F  + a letter", "Next, previous row whose name starts with that letter"],
 	["t  T  + a letter", "The row just before that one"],
@@ -18,10 +18,13 @@ const KEYS: [string, string][] = [
 	["zo  zc  za", "Unfold, fold, toggle this row"],
 	["zR  zM", "Unfold all, fold all"],
 	["H  L  gt  gT", "Previous, next tab in this side bar. 2gt goes to tab 2."],
-	["/", "The pane's search box"],
+	["/  gi", "The search box of this pane or window"],
 	["r", "Rename (file list)"],
 	["q  Escape", "Back to your note. Escape first cancels a half-typed key, like f or g."],
 	["?", "This list"],
+	["Settings: H  L", "The tab above, below"],
+	["Settings: Ctrl+o  Ctrl+i", "Back to the tab you were on before, forward again"],
+	["Settings: h", "Back a page, then to the tab list"],
 ];
 
 export class HelpModal extends Modal {

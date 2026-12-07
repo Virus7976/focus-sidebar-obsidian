@@ -128,8 +128,8 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 										"vimKeys",
 									),
 									toggle(
-										"Vim keys in Settings",
-										"Adds f and a letter, ; and , , { and }, counts like 3j, and Ctrl+d and Ctrl+u to Settings. Escape in the empty search box goes to the list first.",
+										"Vim keys in Settings and pop-ups",
+										"In Settings and in pop-up windows, j and k move to every setting, button and switch. Enter or Space uses it, gi goes to the search box, f and a letter jumps by name. Escape leaves a text box first.",
 										"settingsKeys",
 									),
 								],

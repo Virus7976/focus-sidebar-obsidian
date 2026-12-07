@@ -73,3 +73,11 @@ body:not(.is-phone) .mod-sidedock .workspace-leaf.mod-active .search-result-file
 .sidebar-jump-help td:first-child {
 	white-space: nowrap;
 }
+
+/* The row, button or control the Vim keys moved to, in Settings, pop-ups and plugin panes. */
+.sidebar-jump-stop:focus,
+.sidebar-jump-stop:focus-within {
+	outline: none;
+	box-shadow: 0 0 0 2px var(--sidebar-jump-color, #8a5cf5);
+	border-radius: var(--radius-s);
+}

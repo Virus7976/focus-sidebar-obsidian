@@ -11,6 +11,7 @@ export interface Actions {
 	/** H/L, gt/gT. `to` is a 1-based tab number for 3gt. */
 	tab?(by: number, to?: number): void;
 	back?(): void;
+	/** / and gi: the search box. */
 	search?(): boolean;
 	rename?(): boolean;
 	help?(): void;
@@ -117,7 +118,7 @@ export class Motions {
 			case "M":
 				return this.middle(list);
 			case "g":
-				return this.wait("g", "g  then g, t or T");
+				return this.wait("g", "g  then g, i, t or T");
 			case "z":
 				return this.wait("z", "z  then z t b, o c a, R M");
 			case "h":
@@ -128,6 +129,7 @@ export class Motions {
 				return this.toParent(list);
 			case "Enter":
 			case "o":
+			case " ":
 				return act.open?.() ?? false;
 			case "H":
 				if (!act.tab) return false;
@@ -164,6 +166,8 @@ export class Motions {
 
 	private afterG(key: string, list: List, act: Actions, n: number, hasCount: boolean): boolean {
 		if (key === "g") return this.goIndex(list, hasCount ? n - 1 : 0);
+		// gi: the search box of this window, as in vim's "go to insert".
+		if (key === "i") return act.search?.() ?? false;
 		if ((key === "t" || key === "T") && act.tab) {
 			if (key === "t" && hasCount) act.tab(0, n);
 			else act.tab(key === "t" ? n : -n);
