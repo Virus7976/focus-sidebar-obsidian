@@ -1,5 +1,18 @@
 # What's new
 
+## 1.1.0 (7 Dec 2026)
+
+**Many more Vim keys, and Vim keys in Settings.**
+
+- `f` and a letter jumps to the next row that starts with that letter. `F` goes up. `t` and `T` stop one row short. `;` and `,` do it again. It wraps around at the end.
+- `}` and `{` jump to the next and previous folder, open or closed. In the outline, to a heading with sub-headings.
+- Counts: `5j`, `3k`, `5G`, `2gt`.
+- `Ctrl+d` and `Ctrl+u` move half a page, `Ctrl+f` and `Ctrl+b` a whole page. Only in side bars: in a note they keep their own jobs.
+- `zz`, `zt`, `zb` scroll. `zo`, `zc`, `za` fold, `zR` and `zM` unfold and fold all. `-` goes up to the folder. `M` goes to the middle. `gt` and `gT` change tabs. `r` renames in the file list.
+- `?` shows every key.
+- A small hint shows when a key waits for a second key, like `f` or `g`. `Escape` cancels it first.
+- Settings: the same `f`, `;`, `{ }`, counts and page keys. `Escape` in the empty search box goes to the list first, then closes Settings. Turn this off in **Vim keys in Settings**.
+
 ## 1.0.3 (7 Dec 2026)
 
 **You see where you are, and Escape always goes back.**

@@ -6,6 +6,7 @@ import { WhatsNewModal } from "./whatsNew";
 export interface SidebarJumpSettings {
 	escapeReturns: boolean;
 	vimKeys: boolean;
+	settingsKeys: boolean;
 	collapseOnReturn: boolean;
 	flash: boolean;
 	showWhatsNew: boolean;
@@ -19,6 +20,7 @@ export interface SidebarJumpSettings {
 export const DEFAULT_SETTINGS: SidebarJumpSettings = {
 	escapeReturns: true,
 	vimKeys: true,
+	settingsKeys: true,
 	collapseOnReturn: false,
 	flash: true,
 	showWhatsNew: true,
@@ -118,12 +120,17 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 							},
 							{
 								type: "group",
-								heading: "In a side bar",
+								heading: "Vim keys",
 								items: [
 									toggle(
 										"Vim keys",
-										"j and k move, h and l fold and unfold, gg and G go to the top and bottom, Enter or o opens, H and L change tabs, / goes to search, q goes back. Arrow keys always work.",
+										"j and k move, h and l fold and unfold, f and a letter jumps to a name, { and } jump between folders, Enter opens. Press ? in a side bar for all the keys. Arrow keys always work.",
 										"vimKeys",
+									),
+									toggle(
+										"Vim keys in Settings",
+										"Adds f and a letter, ; and , , { and }, counts like 3j, and Ctrl+d and Ctrl+u to Settings. Escape in the empty search box goes to the list first.",
+										"settingsKeys",
 									),
 								],
 							},

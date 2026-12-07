@@ -1,0 +1,368 @@
+// Vim motions on any List: counts, f/F/t/T with ; and , , { and }, gg/G, Ctrl+d/u, z commands.
+// Keys that need a second key (f, g, z) show a small hint, and Escape cancels them before anything else.
+import type { List } from "./lists";
+
+/** What the place the keys work in can do, besides moving. Missing ones are skipped. */
+export interface Actions {
+	/** h, l, Enter: the pane's own behaviour first. Return true if done. */
+	left?(): boolean;
+	right?(): boolean;
+	open?(): boolean;
+	/** H/L, gt/gT. `to` is a 1-based tab number for 3gt. */
+	tab?(by: number, to?: number): void;
+	back?(): void;
+	search?(): boolean;
+	rename?(): boolean;
+	help?(): void;
+	/** j/k when the pane has no rows: scroll instead. */
+	scroll?(px: number): void;
+}
+
+/** gg, zz and the others: the second key must come in this time. */
+const SECOND_KEY_MS = 1500;
+const HINT = "sidebar-jump-hint";
+
+type Pending = "f" | "F" | "t" | "T" | "g" | "z" | null;
+
+export class Motions {
+	private count = "";
+	private pending: Pending = null;
+	private pendingAt = 0;
+	private lastFind: { char: string; dir: 1 | -1; till: boolean } | null = null;
+	private hintEl: HTMLElement | null = null;
+	private hintTimer = 0;
+
+	/** Forget a half-typed key, for example when focus leaves. */
+	reset() {
+		this.count = "";
+		this.pending = null;
+		this.hint(null);
+	}
+
+	/** True while a count or a first key (f, g, z) waits for more. */
+	busy(): boolean {
+		return this.count !== "" || this.pending !== null;
+	}
+
+	/** Escape: true if it only cancelled something half typed. */
+	cancel(): boolean {
+		const had = this.count !== "" || this.pending !== null;
+		this.reset();
+		return had;
+	}
+
+	/** Returns true when the key was used. */
+	key(e: KeyboardEvent, list: List, act: Actions, host: HTMLElement): boolean {
+		const key = e.key;
+		if (key === "Shift" || key === "Control" || key === "Alt" || key === "Meta") return false;
+		this.host = host;
+		if (this.pending && e.timeStamp - this.pendingAt > SECOND_KEY_MS && !"fFtT".includes(this.pending)) this.pending = null;
+		const n = this.count ? Math.min(Number(this.count), 9999) : 1;
+		const hasCount = this.count !== "";
+
+		const pending = this.pending;
+		if (pending) {
+			this.pending = null;
+			this.count = "";
+			this.hint(null);
+			if ("fFtT".includes(pending)) {
+				if (key.length !== 1) return true; // any other key just cancels
+				const dir: 1 | -1 = pending === "f" || pending === "t" ? 1 : -1;
+				const find = { char: key.toLowerCase(), dir, till: pending === "t" || pending === "T" };
+				this.lastFind = find;
+				this.find(list, find.char, find.dir, find.till, n);
+				return true;
+			}
+			if (pending === "g") return this.afterG(key, list, act, n, hasCount) || this.key(e, list, act, host);
+			if (pending === "z") return this.afterZ(key, list) || this.key(e, list, act, host);
+		}
+
+		if (e.ctrlKey) {
+			if (key === "d" || key === "u") return this.page(list, key === "d" ? 0.5 : -0.5, n);
+			if (key === "f" || key === "b") return this.page(list, key === "f" ? 1 : -1, n);
+			return false;
+		}
+
+		if (/^[1-9]$/.test(key) || (key === "0" && this.count)) {
+			this.count += key;
+			this.hint(this.count);
+			return true;
+		}
+		this.count = "";
+		this.hint(null);
+
+		switch (key) {
+			case "j":
+				return this.step(list, n, act);
+			case "k":
+				return this.step(list, -n, act);
+			case "G":
+				return this.goIndex(list, hasCount ? n - 1 : Infinity);
+			case "f":
+			case "F":
+			case "t":
+			case "T":
+				return this.wait(key, `${key}  type a letter`);
+			case ";":
+			case ",": {
+				const f = this.lastFind;
+				if (!f) return true;
+				this.find(list, f.char, key === ";" ? f.dir : (-f.dir as 1 | -1), f.till, n);
+				return true;
+			}
+			case "}":
+				return this.group(list, 1, n);
+			case "{":
+				return this.group(list, -1, n);
+			case "M":
+				return this.middle(list);
+			case "g":
+				return this.wait("g", "g  then g, t or T");
+			case "z":
+				return this.wait("z", "z  then z t b, o c a, R M");
+			case "h":
+				return act.left?.() ?? false;
+			case "l":
+				return act.right?.() ?? false;
+			case "-":
+				return this.toParent(list);
+			case "Enter":
+			case "o":
+				return act.open?.() ?? false;
+			case "H":
+				if (!act.tab) return false;
+				act.tab(-n);
+				return true;
+			case "L":
+				if (!act.tab) return false;
+				act.tab(n);
+				return true;
+			case "/":
+				return act.search?.() ?? false;
+			case "r":
+				return act.rename?.() ?? false;
+			case "q":
+				if (!act.back) return false;
+				act.back();
+				return true;
+			case "?":
+				if (!act.help) return false;
+				act.help();
+				return true;
+		}
+		return false;
+	}
+
+	private host: HTMLElement | null = null;
+
+	private wait(p: Exclude<Pending, null>, text: string): boolean {
+		this.pending = p;
+		this.pendingAt = performance.now();
+		this.hint((this.count ? this.count + " " : "") + text);
+		return true;
+	}
+
+	private afterG(key: string, list: List, act: Actions, n: number, hasCount: boolean): boolean {
+		if (key === "g") return this.goIndex(list, hasCount ? n - 1 : 0);
+		if ((key === "t" || key === "T") && act.tab) {
+			if (key === "t" && hasCount) act.tab(0, n);
+			else act.tab(key === "t" ? n : -n);
+			return true;
+		}
+		return false;
+	}
+
+	private afterZ(key: string, list: List): boolean {
+		const rows = list.rows();
+		const at = list.current(rows);
+		const row = rows[at];
+		switch (key) {
+			case "z":
+			case "t":
+			case "b":
+			case ".": {
+				const el = row && list.el(row);
+				el?.scrollIntoView({ block: key === "t" ? "start" : key === "b" ? "end" : "center" });
+				return true;
+			}
+			case "o":
+			case "c":
+			case "a": {
+				if (!row || !list.fold) return true;
+				// zc on a row that does not fold folds the group it is in, as in vim.
+				const target = key !== "o" && !list.isGroup(row, rows, at) ? (list.parent?.(row) ?? row) : row;
+				list.fold(target, key === "o" ? true : key === "c" ? false : null);
+				if (target !== row) list.go(target);
+				return true;
+			}
+			case "R":
+			case "M": {
+				list.foldAll?.(key === "R");
+				// After folding all, stay on the top-level row that holds the one you were on.
+				let top = row;
+				for (let p = top && list.parent?.(top); p; p = list.parent?.(p)) top = p;
+				if (top) list.go(top);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private step(list: List, by: number, act: Actions): boolean {
+		const rows = list.rows();
+		if (!rows.length) {
+			act.scroll?.(by * 40);
+			return !!act.scroll;
+		}
+		const at = list.current(rows);
+		// The first key marks the row you are on, so you see where you start.
+		const next = at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + by));
+		const row = rows[next];
+		if (row) list.go(row);
+		return true;
+	}
+
+	private goIndex(list: List, i: number): boolean {
+		const rows = list.rows();
+		const row = rows[Math.min(rows.length - 1, Math.max(0, i))];
+		if (row) list.go(row);
+		else this.edgeScroll(list, i === 0 ? "top" : "bottom");
+		return true;
+	}
+
+	private edgeScroll(list: List, where: "top" | "bottom") {
+		const s = list.scroller();
+		if (s) s.scrollTop = where === "top" ? 0 : s.scrollHeight;
+	}
+
+	/**
+	 * f, F, t, T: the next row whose name starts with the letter. At the end it wraps to the top
+	 * (F: from the top to the bottom), like typing a letter in a file manager. t and T stop one row short.
+	 */
+	private find(list: List, char: string, dir: 1 | -1, till: boolean, n: number) {
+		const rows = list.rows();
+		const len = rows.length;
+		if (!len) return;
+		const matches = (i: number) => {
+			const row = rows[i];
+			return !!row && list.label(row).toLowerCase().startsWith(char);
+		};
+		let at = list.current(rows);
+		if (at < 0) at = dir > 0 ? -1 : len;
+		// With t, a match right next to you is skipped, so ; moves on instead of standing still.
+		let from = till && matches((at + dir + len) % len) ? (at + dir + len) % len : at;
+		let target = -1;
+		for (let k = 0; k < n; k++) {
+			let found = -1;
+			for (let step = 1; step <= len; step++) {
+				const i = (((from + dir * step) % len) + len) % len;
+				if (matches(i)) {
+					found = i;
+					break;
+				}
+			}
+			if (found < 0) break;
+			target = found;
+			from = found;
+		}
+		if (target < 0) {
+			this.flashHint(`No row starts with "${char}"`);
+			return;
+		}
+		const dest = till ? (((target - dir) % len) + len) % len : target;
+		const row = rows[dest];
+		if (row) list.go(row);
+	}
+
+	private group(list: List, dir: 1 | -1, n: number): boolean {
+		const rows = list.rows();
+		let at = list.current(rows);
+		for (let k = 0; k < n; k++) {
+			let i = at + dir;
+			while (i >= 0 && i < rows.length && !list.isGroup(rows[i], rows, i)) i += dir;
+			if (i < 0 || i >= rows.length) {
+				// No more groups: go to the first or last row, as vim does at the ends.
+				at = dir > 0 ? rows.length - 1 : 0;
+				break;
+			}
+			at = i;
+		}
+		const row = rows[at];
+		if (row) list.go(row);
+		return true;
+	}
+
+	private toParent(list: List): boolean {
+		const rows = list.rows();
+		const row = rows[list.current(rows)];
+		const p = row && list.parent?.(row);
+		if (p) list.go(p);
+		return true;
+	}
+
+	/** M: the row in the middle of what you see. */
+	private middle(list: List): boolean {
+		const s = list.scroller();
+		const rows = list.rows();
+		if (!s || !rows.length) return true;
+		const box = s.getBoundingClientRect();
+		const mid = box.top + box.height / 2;
+		let best: Element | null = null;
+		let dist = Infinity;
+		for (const r of rows) {
+			const el = list.el(r);
+			if (!el?.isConnected) continue;
+			const b = el.getBoundingClientRect();
+			if (!b.height) continue;
+			const d = Math.abs(b.top + b.height / 2 - mid);
+			if (d < dist) {
+				dist = d;
+				best = r;
+			}
+		}
+		if (best) list.go(best);
+		return true;
+	}
+
+	/** Ctrl+d / Ctrl+u half a page, Ctrl+f / Ctrl+b a whole page, in rows. */
+	private page(list: List, pages: number, n: number): boolean {
+		const s = list.scroller();
+		const rows = list.rows();
+		if (!rows.length) {
+			if (s) s.scrollBy({ top: pages * s.clientHeight });
+			return true;
+		}
+		const at = Math.max(0, list.current(rows));
+		const rowEl = list.el(rows[at]);
+		const h = rowEl?.offsetHeight || 28;
+		const per = Math.max(1, Math.floor(((s?.clientHeight ?? 400) / h) * Math.abs(pages)));
+		const next = Math.min(rows.length - 1, Math.max(0, at + Math.sign(pages) * per * n));
+		const row = rows[next];
+		if (row) list.go(row);
+		return true;
+	}
+
+	private hint(text: string | null) {
+		window.clearTimeout(this.hintTimer);
+		if (!text || !this.host) {
+			this.hintEl?.remove();
+			this.hintEl = null;
+			return;
+		}
+		if (!this.hintEl || this.hintEl.parentElement !== this.host) {
+			this.hintEl?.remove();
+			this.hintEl = this.host.createDiv({ cls: HINT });
+		}
+		this.hintEl.setText(text);
+	}
+
+	private flashHint(text: string) {
+		this.hint(text);
+		this.hintTimer = window.setTimeout(() => this.hint(null), 1400);
+	}
+
+	/** Remove the hint from the page, for unload. */
+	destroy() {
+		this.reset();
+	}
+}

@@ -35,7 +35,7 @@ Obsidian can open a side bar, but it cannot take you back to where you were. Thi
 - can close the side bar again when you go back;
 - loads on mobile.
 
-It is small (one file, about 27 KB), has no dependencies, and does nothing until you use it.
+It is small (one file, about 47 KB), has no dependencies, and does nothing until you use it.
 
 ## Commands
 
@@ -58,20 +58,51 @@ A key another command already uses is skipped. Change any key in **Settings → 
 
 ## Keys inside a side bar
 
+Press `?` in a side bar to see every key.
+
 | Key | What it does |
 | --- | --- |
-| `j` / `k` | Down / up one row |
-| `h` | Fold the row, or go to its parent |
-| `l` | Unfold the row, or go into it. On a file, open it |
-| `gg` / `G` | First / last row |
-| `Enter` or `o` | Open the row (a file, a heading, a search match) |
-| `H` / `L` | Previous / next tab in this side bar |
+| `j` / `k` | Down / up. `5j` goes down 5 rows |
+| `h` | Fold the row, or go to its folder |
+| `l` | Unfold the row. On a note, open it |
+| `Enter` or `o` | Open the row (a note, a heading, a search match) |
+| `gg` / `G` | First / last row. `5G` goes to row 5 |
+| `f` + a letter | The next row whose name starts with that letter. It wraps around at the end |
+| `F` + a letter | The same, going up |
+| `t` / `T` + a letter | The row just before that one |
+| `;` / `,` | Do the last `f` again, forward / back |
+| `}` / `{` | Next / previous folder, open or closed. In the outline: a heading with sub-headings |
+| `-` | Up to the folder the row is in |
+| `M` | The row in the middle of what you see |
+| `Ctrl+d` / `Ctrl+u` | Half a page down / up |
+| `Ctrl+f` / `Ctrl+b` | A whole page down / up |
+| `zz` / `zt` / `zb` | Scroll so the row is in the middle / at the top / at the bottom |
+| `zo` / `zc` / `za` | Unfold / fold / toggle the row. `zc` on a note folds its folder |
+| `zR` / `zM` | Unfold all / fold all |
+| `H` / `L`, `gt` / `gT` | Previous / next tab in this side bar. `2gt` goes to tab 2 |
 | `/` | Go to the pane's search box, if it has one |
+| `r` | Rename the row (file list) |
 | `q` or `Escape` | Back to your note |
+| `?` | All the keys |
 
-The file list, search results, bookmarks, tags and outline already have arrow keys in Obsidian. In those panes, `j`, `k`, `h` and `l` use Obsidian's own arrow keys, so you see Obsidian's own focus ring. In panes with no arrow keys (such as backlinks), the plugin draws the same kind of ring itself. In a pane with no rows at all, `j` and `k` scroll.
+Keys that need a second key (`f`, `t`, `g`, `z`) and counts (`5`) show a small hint at the bottom of the pane, so you see what the plugin waits for. `Escape` cancels a half-typed key first and does nothing else.
+
+`Ctrl+d`, `Ctrl+u`, `Ctrl+f` and `Ctrl+b` are note hotkeys in Obsidian (delete paragraph, bold, find). The plugin takes them only while a side bar pane is active, and only when Vim keys are on. In a note they do what they always did.
+
+The file list, search results, bookmarks, tags and outline already have arrow keys in Obsidian. The Vim keys use the same focus ring, in your highlight colour. In panes with no arrow keys (such as backlinks), the plugin draws the same kind of ring itself. In a pane with no rows at all, `j` and `k` scroll.
 
 The keys never fire while you type in a text box, a note editor, a menu, a modal or a pop-up list.
+
+![In the file list: f and r jumps to Reading, f i and ; move between rows that start with i, { and } jump between folders, zM and zR fold and unfold all, ? lists every key](https://raw.githubusercontent.com/Virus7976/focus-sidebar-obsidian/main/docs/find.gif)
+
+## Keys in Settings
+
+Obsidian's Settings already move with `j`, `k`, `h`, `l`, `gg`, `G`, `Enter` and `/`. With **Vim keys in Settings** on, you also get:
+
+- `f` / `F` / `t` / `T` + a letter, `;` and `,`: jump to a tab or a setting by its first letter;
+- `}` / `{`: the next / previous group of tabs or settings;
+- counts such as `3j`, `M`, `Ctrl+d` / `Ctrl+u`, `Ctrl+f` / `Ctrl+b`, `zz` / `zt` / `zb`;
+- `Escape` in the empty search box moves you to the list. The next `Escape` closes Settings, as before. Settings put the cursor in the search box when they open, so press `Escape` once and start moving.
 
 ### Escape
 
@@ -85,7 +116,8 @@ The keys never fire while you type in a text box, a note editor, a menu, a modal
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Escape goes back | On | `Escape` in a side bar takes you back to your note. |
-| Vim keys in side bars | On | The keys in the table above. Turn off to keep only the commands. |
+| Vim keys | On | The keys in the table above. Turn off to keep only the commands. |
+| Vim keys in Settings | On | The extra keys in the Settings window. |
 | Close the side bar on return | Off | If the side bar was closed before you jumped in, close it again when you go back. |
 | Flash the pane when you jump in | On | A short flash shows which pane has the keyboard. It fades at once and does not stay. |
 | Highlight colour | Obsidian purple | The colour of the flash and of the ring on the row you are on: Obsidian purple, your theme's accent colour, or any colour you pick. |

@@ -37,3 +37,39 @@ body:not(.is-phone) .mod-sidedock .workspace-leaf.mod-active .search-result-file
 		animation: none;
 	}
 }
+
+/* What a half-typed key waits for (f, g, z, a count). Shown at the bottom of the pane. */
+.sidebar-jump-hint {
+	position: absolute;
+	bottom: var(--size-4-2);
+	right: var(--size-4-2);
+	z-index: var(--layer-popover);
+	padding: var(--size-2-2) var(--size-4-2);
+	border-radius: var(--radius-s);
+	border: 1px solid var(--sidebar-jump-color, #8a5cf5);
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+	pointer-events: none;
+}
+
+.workspace-leaf-content:has(> .sidebar-jump-hint) {
+	position: relative;
+}
+
+/* Settings rows the Vim keys moved to. */
+.mod-settings .setting-item:focus-visible,
+.mod-settings .setting-item:focus {
+	box-shadow: 0 0 0 2px var(--sidebar-jump-color, #8a5cf5);
+	border-radius: var(--radius-s);
+}
+
+.sidebar-jump-help td {
+	padding: var(--size-2-2) var(--size-4-2);
+	vertical-align: top;
+}
+
+.sidebar-jump-help td:first-child {
+	white-space: nowrap;
+}

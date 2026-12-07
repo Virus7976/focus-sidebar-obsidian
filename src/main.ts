@@ -1,7 +1,10 @@
 import type { StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { EditorSelection, MarkdownView, Notice, Plugin, View, WorkspaceLeaf } from "obsidian";
+import { EditorSelection, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, View, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
+import { HelpModal } from "./help";
+import { type List, MAX_ROWS, RowList, SettingsList, type Tree, type TreeItem, TreeList } from "./lists";
+import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 
 type Side = "left" | "right";
@@ -15,24 +18,13 @@ interface Spot {
 	previewScroll: number | null;
 }
 
-/** Internal part of the file list that Obsidian does not type. Checked before each use. */
-interface Tree {
-	activeDom?: TreeItem | null;
-	focusedItem?: TreeItem | null;
-	root?: TreeItem;
-	setFocusedItem?(item: TreeItem): void;
-}
-interface TreeItem {
-	selfEl?: HTMLElement;
-	vChildren?: { children?: TreeItem[] };
-}
-
 /** The tree item drawn by a row element, or null. */
 function itemOf(root: TreeItem | undefined, row: Element | null): TreeItem | null {
 	if (!root || !row) return null;
 	const todo = [root];
 	for (let i = 0; i < todo.length && i < MAX_ROWS; i++) {
 		const item = todo[i];
+		if (!item) break;
 		if (item.selfEl === row) return item;
 		todo.push(...(item.vChildren?.children ?? []));
 	}
@@ -50,10 +42,8 @@ const CURSOR = "sidebar-jump-cursor";
 /** Things that own the keyboard while they are open. */
 const OVERLAY = ".menu, .modal-container, .suggestion-container";
 const SIDE_BAR = ".mod-sidedock, .workspace-drawer";
-/** gg must be two presses of g inside this time. */
-const DOUBLE_KEY_MS = 600;
-/** A stop for gg and G, so a very long list cannot hang the app. */
-const MAX_ROWS = 20000;
+/** Ctrl keys the Vim keys use: half and whole pages. */
+const CTRL_KEYS = ["d", "u", "f", "b"];
 const FLASH = "sidebar-jump-flash";
 const FLASH_MS = 700;
 const COLOR_VAR = "--sidebar-jump-color";
@@ -72,7 +62,13 @@ export default class SidebarJumpPlugin extends Plugin {
 	private opened: Side | null = null;
 	private lastSideLeaf: Record<Side, WorkspaceLeaf | null> = { left: null, right: null };
 	private cursorEl: HTMLElement | null = null;
-	private lastG = 0;
+	private motions = new Motions();
+	/** After a menu closes, Obsidian may briefly make the note active; keep the saved spot until then. */
+	private keepSpotUntil = 0;
+	/** Side pane key scopes that hold Ctrl+d/u/f/b for the Vim keys; given back on unload. */
+	private claimed = new Map<Scope, { handlers: KeymapEventHandler[]; view: View | null }>();
+	/** Pages (the main window, a Settings window) already listened to. */
+	private listening = new WeakSet<Document>();
 	/** When a menu, modal or pop-up last closed, on the event clock. */
 	private overlayClosedAt = -1;
 	/** The side bar pane that is active, by Obsidian's event. The event comes a moment after the change. */
@@ -96,13 +92,16 @@ export default class SidebarJumpPlugin extends Plugin {
 				if (!leaf) return;
 				const side = this.sideOf(leaf);
 				this.activeSide = side ? leaf : null;
+				if (side) this.claimCtrlKeys(leaf);
+				this.motions.reset();
 				if (side) this.lastSideLeaf[side] = leaf;
 				// You are back in a note by other means: the saved spot is old now.
-				else this.spot = null;
+				else if (performance.now() > this.keepSpotUntil) this.spot = null;
 			}),
 		);
 		this.registerDomEvent(activeDocument, "keydown", (e) => this.onKey(e));
 		this.watchOverlays();
+		this.watchSettings();
 		this.app.workspace.onLayoutReady(() => void this.whatsNewAfterUpdate());
 	}
 
@@ -117,6 +116,12 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	onunload() {
+		for (const [scope, own] of this.claimed) {
+			for (const h of own.handlers) scope.unregister(h);
+			if (own.view) own.view.scope = null;
+		}
+		this.claimed.clear();
+		this.motions.reset();
 		activeDocument.body.style.removeProperty(COLOR_VAR);
 		this.setCursor(null);
 		activeDocument.querySelectorAll(`.${FLASH}`).forEach((el) => el.removeClass(FLASH));
@@ -219,6 +224,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		}
 		await this.app.workspace.revealLeaf(leaf);
 		this.app.workspace.setActiveLeaf(leaf, { focus: true });
+		this.claimCtrlKeys(leaf);
 		this.focusInside(leaf);
 		this.markStart(leaf);
 		this.flash(leaf);
@@ -319,9 +325,12 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	private onKey(e: KeyboardEvent) {
-		if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+		if (e.isComposing || e.metaKey || e.altKey) return;
+		if (e.ctrlKey && !CTRL_KEYS.includes(e.key)) return;
+		if (e.defaultPrevented) return;
 		// Where the key was pressed. A menu that Escape just closed is gone from the page now.
 		const el = e.target as HTMLElement;
+		if (this.overlayClosedAt >= e.timeStamp && e.key === "Escape") return this.stayAfterMenu();
 		if (!el.isConnected || el.closest(OVERLAY) || this.overlayClosedAt >= e.timeStamp) return;
 		// Pop-up suggestions keep focus in their text box, so check the page for them too.
 		if (activeDocument.body.querySelector(".suggestion-container")) return;
@@ -333,6 +342,11 @@ export default class SidebarJumpPlugin extends Plugin {
 		const typing = isTextBox(el);
 
 		if (e.key === "Escape") {
+			// A half-typed key (f, g, z, a count) is cancelled first, and nothing else happens.
+			if (!typing && this.motions.cancel()) {
+				e.preventDefault();
+				return;
+			}
 			if (!this.settings.escapeReturns || el.isContentEditable) return;
 			e.preventDefault();
 			// First Escape leaves the text box; the next one goes back to the note.
@@ -341,53 +355,114 @@ export default class SidebarJumpPlugin extends Plugin {
 			return;
 		}
 		if (typing || el.isContentEditable || !this.settings.vimKeys) return;
-		if (this.vimKey(e.key, leaf)) e.preventDefault();
+		const container = leaf.view.containerEl;
+		if (this.motions.key(e, this.listFor(leaf), this.actionsFor(leaf), container)) e.preventDefault();
 	}
 
-	/** Returns true when the key did something. */
-	private vimKey(key: string, leaf: WorkspaceLeaf): boolean {
-		const container = leaf.view.containerEl;
-		if (key !== "g") this.lastG = 0;
-		switch (key) {
-			case "j":
-				return this.native("ArrowDown") || this.move(container, 1);
-			case "k":
-				return this.native("ArrowUp") || this.move(container, -1);
-			case "g": {
-				const now = Date.now();
-				if (now - this.lastG < DOUBLE_KEY_MS) {
-					this.lastG = 0;
-					return this.nativeEdge(container, "ArrowUp") || this.edge(container, "top");
-				}
-				this.lastG = now;
-				return true;
-			}
-			case "G":
-				return this.nativeEdge(container, "ArrowDown") || this.edge(container, "bottom");
-			case "h":
-				return this.native("ArrowLeft") || !!this.nativeRow(container) || this.collapseOrParent(container);
-			case "l":
-				return this.native("ArrowRight") || !!this.nativeRow(container) || this.expandOrChild(container);
-			case "Enter":
-			case "o": {
-				const row = this.nativeRow(container) ?? (this.cursorIn(container) ? this.cursorEl : null);
-				if (!row) return false;
-				row.click();
-				return true;
-			}
-			case "H":
-				void this.cycleTab(leaf, -1);
-				return true;
-			case "L":
-				void this.cycleTab(leaf, 1);
-				return true;
-			case "/":
-				return this.focusSearch(container);
-			case "q":
-				this.goBack();
-				return true;
+	/**
+	 * Ctrl+d, u, f and b are note hotkeys (delete paragraph, bold, find). Obsidian runs hotkeys before
+	 * any plugin sees the key, even in a side bar where they do nothing. So the side pane's own key scope
+	 * claims them: they then reach the Vim keys. Only while that pane is active; notes keep their hotkeys.
+	 */
+	private claimCtrlKeys(leaf: WorkspaceLeaf) {
+		const view = leaf.view;
+		let made: View | null = null;
+		if (!view.scope) {
+			view.scope = new Scope(this.app.scope);
+			made = view;
 		}
-		return false;
+		const scope = view.scope;
+		if (this.claimed.has(scope)) return;
+		const handlers = CTRL_KEYS.map((key) =>
+			scope.register(["Ctrl"], key, (evt, ctx) => {
+				// Vim keys off: let the hotkey run as before.
+				if (!this.settings.vimKeys) return (scope as unknown as { parent?: { handleKey?(e: KeyboardEvent, c: unknown): unknown } }).parent?.handleKey?.(evt, ctx) as boolean | undefined;
+				// Matched and nothing returned: Obsidian stops looking for hotkeys and leaves the key alone.
+				return undefined;
+			}),
+		);
+		this.claimed.set(scope, { handlers, view: made });
+	}
+
+	/**
+	 * Escape closed a menu (a right-click menu, for example). Over the file list, Obsidian then moves
+	 * you to the note. Stay in the side bar instead, on the same row, with the saved spot kept.
+	 */
+	private stayAfterMenu() {
+		const leaf = this.activeSide;
+		if (!leaf) return;
+		const view = leaf.view as unknown as { tree?: Tree };
+		const row = view.tree?.focusedItem ?? null;
+		this.keepSpotUntil = performance.now() + 1000;
+		window.setTimeout(() => {
+			if (this.activeLeaf() === leaf) return;
+			this.app.workspace.setActiveLeaf(leaf, { focus: true });
+			this.focusInside(leaf);
+			if (row) view.tree?.setFocusedItem?.(row);
+		}, 0);
+	}
+
+	/** The rows of a pane: its tree if it has one, else its plain rows with the plugin's own ring. */
+	private listFor(leaf: WorkspaceLeaf): List {
+		const container = leaf.view.containerEl;
+		const tree = (leaf.view as unknown as { tree?: Tree }).tree;
+		if (tree?.root && tree.setFocusedItem) return new TreeList(tree, container);
+		return new RowList(
+			container,
+			ROW,
+			() => (this.cursorIn(container) ? this.cursorEl : null),
+			(row) => this.setCursor(row),
+		);
+	}
+
+	private actionsFor(leaf: WorkspaceLeaf): Actions {
+		const container = leaf.view.containerEl;
+		const tree = (leaf.view as unknown as { tree?: Tree }).tree;
+		const list = () => this.listFor(leaf);
+		const here = () => {
+			const l = list();
+			const rows = l.rows();
+			return { l, row: rows[l.current(rows)] };
+		};
+		return {
+			// The pane's own arrow keys first (they fold, unfold and open as Obsidian does).
+			left: () => {
+				if (this.native("ArrowLeft")) return true;
+				const { l, row } = here();
+				if (!row) return true;
+				const open = l.isGroup(row, [], 1) && !row.parentElement?.hasClass("is-collapsed");
+				if (open && l.fold) l.fold(row, false);
+				else {
+					const p = l.parent?.(row);
+					if (p) l.go(p);
+				}
+				return true;
+			},
+			right: () => {
+				if (this.native("ArrowRight")) return true;
+				const { l, row } = here();
+				if (!row) return true;
+				if (row.parentElement?.hasClass("is-collapsed") && l.fold) l.fold(row, true);
+				else if (!row.querySelector(".collapse-icon")) (row as HTMLElement).click();
+				return true;
+			},
+			open: () => {
+				const { row } = here();
+				if (!row) return false;
+				(row as HTMLElement).click();
+				return true;
+			},
+			tab: (by, to) => void this.cycleTab(leaf, by, to),
+			back: () => this.goBack(),
+			search: () => this.focusSearch(container),
+			rename: () => {
+				if (!tree?.handleRenameFocusedItem || leaf.view.getViewType() !== "file-explorer") return false;
+				tree.handleRenameFocusedItem();
+				return true;
+			},
+			help: () => new HelpModal(this.app).open(),
+			scroll: (px) => this.scroller(container).scrollBy({ top: px }),
+		};
 	}
 
 	/**
@@ -403,24 +478,6 @@ export default class SidebarJumpPlugin extends Plugin {
 	/** The row the pane's own arrow keys are on. */
 	private nativeRow(container: HTMLElement): HTMLElement | null {
 		return container.querySelector<HTMLElement>(".tree-item-self.has-focus, .search-result-file-match.has-focus");
-	}
-
-	/** Top or bottom with the pane's own arrow keys: press the arrow until the row stops moving. */
-	private nativeEdge(container: HTMLElement, key: "ArrowUp" | "ArrowDown"): boolean {
-		if (!this.native(key)) return false;
-		let row = this.nativeRow(container);
-		for (let i = 0; i < MAX_ROWS; i++) {
-			this.native(key);
-			const next = this.nativeRow(container);
-			if (next === row) break;
-			row = next;
-		}
-		return true;
-	}
-
-	private rows(container: HTMLElement): HTMLElement[] {
-		// Folded groups can keep their rows in the page; skip those.
-		return Array.from(container.querySelectorAll<HTMLElement>(ROW)).filter((r) => r.isShown() && !r.closest(".is-collapsed > .tree-item-children"));
 	}
 
 	private cursorIn(container: HTMLElement): boolean {
@@ -441,67 +498,19 @@ export default class SidebarJumpPlugin extends Plugin {
 		return container.querySelector<HTMLElement>(".view-content") ?? container;
 	}
 
-	private move(container: HTMLElement, by: number): boolean {
-		const rows = this.rows(container);
-		if (!rows.length) {
-			this.scroller(container).scrollBy({ top: by * 40 });
-			return true;
-		}
-		const at = this.cursorIn(container) ? rows.indexOf(this.cursorEl as HTMLElement) : -1;
-		// The first press shows the marker on the open file's row, or the first row.
-		const active = rows.findIndex((r) => r.hasClass("is-active"));
-		const next = at < 0 ? Math.max(active, 0) : Math.min(rows.length - 1, Math.max(0, at + by));
-		this.setCursor(rows[next] ?? null);
-		return true;
-	}
-
-	private edge(container: HTMLElement, where: "top" | "bottom"): boolean {
-		const scroller = this.scroller(container);
-		const rows = this.rows(container);
-		if (rows.length) this.setCursor((where === "top" ? rows[0] : rows[rows.length - 1]) ?? null);
-		else scroller.scrollTop = where === "top" ? 0 : scroller.scrollHeight;
-		return true;
-	}
-
-	/** The fold arrow of the cursor row, if the row can fold. */
-	private foldIcon(row: HTMLElement): HTMLElement | null {
-		return row.querySelector<HTMLElement>(".collapse-icon");
-	}
-
-	private collapseOrParent(container: HTMLElement): boolean {
-		if (!this.cursorIn(container)) return this.move(container, 1);
-		const row = this.cursorEl as HTMLElement;
-		const item = row.parentElement;
-		const icon = this.foldIcon(row);
-		if (icon && item && !item.hasClass("is-collapsed")) {
-			icon.click();
-			return true;
-		}
-		const parentRow = item?.parentElement?.closest(".tree-item")?.querySelector<HTMLElement>(":scope > .tree-item-self");
-		if (parentRow && container.contains(parentRow)) this.setCursor(parentRow);
-		return true;
-	}
-
-	private expandOrChild(container: HTMLElement): boolean {
-		if (!this.cursorIn(container)) return this.move(container, 1);
-		const row = this.cursorEl as HTMLElement;
-		const icon = this.foldIcon(row);
-		if (!icon) return true;
-		if (row.parentElement?.hasClass("is-collapsed")) icon.click();
-		else this.move(container, 1);
-		return true;
-	}
-
-	private async cycleTab(leaf: WorkspaceLeaf, by: number) {
+	/** H and L: the next tab by `by`; gt with a count: tab number `to`. */
+	private async cycleTab(leaf: WorkspaceLeaf, by: number, to?: number) {
 		const side = this.sideOf(leaf);
 		if (!side) return;
 		const group = this.sideLeaves(side).filter((l) => l.parent === leaf.parent);
 		if (group.length < 2) return;
-		const next = group[(group.indexOf(leaf) + by + group.length) % group.length];
+		const i = to !== undefined ? Math.min(group.length, to) - 1 : (((group.indexOf(leaf) + by) % group.length) + group.length) % group.length;
+		const next = group[i];
 		if (!next) return;
 		await this.app.workspace.revealLeaf(next);
 		this.app.workspace.setActiveLeaf(next, { focus: true });
 		this.focusInside(next);
+		this.markStart(next);
 		this.flash(next);
 	}
 
@@ -514,4 +523,89 @@ export default class SidebarJumpPlugin extends Plugin {
 		input.select();
 		return true;
 	}
+
+	// ---------- Keys in the Settings window ----------
+
+	/**
+	 * Obsidian's Settings already move with j, k, h, l, gg, G, Enter and /. This adds the rest:
+	 * counts, f F t T ; , , { }, M, Ctrl+d/u/f/b, z commands, and Escape that leaves the empty search box first.
+	 * Settings can open in their own window, so the keys are watched in that window's page too.
+	 */
+	private watchSettings() {
+		const setting = (this.app as unknown as { setting?: SettingsModal }).setting;
+		if (!setting?.onOpen) return;
+		const own = setting.onOpen;
+		const listen = (doc: Document | undefined) => this.listenIn(doc);
+		setting.onOpen = function (this: SettingsModal) {
+			own.call(this);
+			// The window is ready a moment after onOpen.
+			window.setTimeout(() => listen(setting.modalEl?.doc), 0);
+		};
+		this.register(() => {
+			if (setting.onOpen !== own) setting.onOpen = own;
+		});
+		this.listenIn(activeDocument);
+
+		// Settings close on Escape before any plugin sees the key. Wrap that Escape: in the empty
+		// search box it moves you to the list first. The next Escape closes Settings, as before.
+		const esc = setting.scope?.keys?.find((k) => k.key === "Escape" && !k.modifiers);
+		if (esc?.func) {
+			const close = esc.func;
+			esc.func = (evt: KeyboardEvent, ctx: unknown) => {
+				const search = setting.searchComponent?.inputEl;
+				const doc = setting.modalEl?.doc;
+				if (this.settings.settingsKeys && search && doc?.activeElement === search && search.value === "") {
+					const root = setting.modalEl as HTMLElement;
+					const item = root.querySelector<HTMLElement>(".vertical-tab-nav-item.is-active") ?? root.querySelector<HTMLElement>(".vertical-tab-nav-item");
+					if (item) {
+						item.focus();
+						return false;
+					}
+				}
+				// A half-typed key (f, g, a count) is cancelled first.
+				if (this.settings.settingsKeys && this.motions.cancel()) return false;
+				return close.call(setting.scope, evt, ctx);
+			};
+			this.register(() => (esc.func = close));
+		}
+	}
+
+	private listenIn(doc: Document | undefined) {
+		if (!doc || this.listening.has(doc)) return;
+		this.listening.add(doc);
+		this.registerDomEvent(doc, "keydown", (e) => this.onSettingsKey(e), { capture: true });
+	}
+
+	private onSettingsKey(e: KeyboardEvent) {
+		const setting = (this.app as unknown as { setting?: SettingsModal }).setting;
+		const root = setting?.modalEl;
+		const el = e.target as HTMLElement;
+		if (!setting || !root || !root.isConnected || !root.contains(el)) return;
+		if (e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
+		if (e.ctrlKey && !CTRL_KEYS.includes(e.key)) return;
+		if (!this.settings.settingsKeys) return;
+		// A menu or a second modal over Settings owns the keys.
+		if (root.doc.body.querySelector(".menu, .suggestion-container")) return;
+
+		// Escape is handled by the wrapped Settings Escape (see watchSettings).
+		if (isTextBox(el) || el.isContentEditable || e.key === "Escape") return;
+		const nav = !!el.closest(".vertical-tab-header");
+		if (!nav && !el.closest(".vertical-tab-content-container")) return;
+		// Obsidian handles these itself; take them only with a count or after g.
+		const own = ["j", "k", "h", "l", "G", "Enter", "/", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab"];
+		if (own.includes(e.key) && !this.motions.busy()) return;
+		const host = root;
+		if (this.motions.key(e, new SettingsList(nav, root), {}, host)) {
+			e.preventDefault();
+			e.stopPropagation();
+		}
+	}
+}
+
+/** Internal parts of the Settings window. Not typed by Obsidian; every use is checked. */
+interface SettingsModal {
+	onOpen?: () => void;
+	scope?: { keys?: { key: string | null; modifiers: string | null; func?: (evt: KeyboardEvent, ctx: unknown) => unknown }[] };
+	modalEl?: HTMLElement;
+	searchComponent?: { inputEl: HTMLInputElement };
 }

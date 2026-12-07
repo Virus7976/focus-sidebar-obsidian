@@ -1,0 +1,45 @@
+// ? in a side bar: every key, in one small window.
+import { App, Modal } from "obsidian";
+
+const KEYS: [string, string][] = [
+	["j  k", "Down, up. 5j goes down 5 rows."],
+	["h  l", "Fold, unfold. h on a closed row goes to its folder. l on a note opens it."],
+	["Enter  o", "Open the row"],
+	["gg  G", "First row, last row. 5G goes to row 5."],
+	["f  F  + a letter", "Next, previous row whose name starts with that letter"],
+	["t  T  + a letter", "The row just before that one"],
+	[";  ,", "Do the last f again, forward or back"],
+	["}  {", "Next, previous folder (open or closed), or heading with sub-headings"],
+	["-", "Up to the folder this row is in"],
+	["M", "The row in the middle of what you see"],
+	["Ctrl+d  Ctrl+u", "Half a page down, up"],
+	["Ctrl+f  Ctrl+b", "A whole page down, up"],
+	["zz  zt  zb", "Scroll so the row is in the middle, at the top, at the bottom"],
+	["zo  zc  za", "Unfold, fold, toggle this row"],
+	["zR  zM", "Unfold all, fold all"],
+	["H  L  gt  gT", "Previous, next tab in this side bar. 2gt goes to tab 2."],
+	["/", "The pane's search box"],
+	["r", "Rename (file list)"],
+	["q  Escape", "Back to your note. Escape first cancels a half-typed key, like f or g."],
+	["?", "This list"],
+];
+
+export class HelpModal extends Modal {
+	constructor(app: App) {
+		super(app);
+	}
+
+	onOpen() {
+		this.setTitle("Sidebar Jump keys");
+		const table = this.contentEl.createEl("table", { cls: "sidebar-jump-help" });
+		for (const [keys, what] of KEYS) {
+			const tr = table.createEl("tr");
+			tr.createEl("td").createEl("kbd", { text: keys });
+			tr.createEl("td", { text: what });
+		}
+	}
+
+	onClose() {
+		this.contentEl.empty();
+	}
+}
