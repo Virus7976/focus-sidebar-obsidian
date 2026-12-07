@@ -19,7 +19,7 @@ const KEYS: [string, string][] = [
 	["zo  zc  za", "Unfold, fold, toggle this row"],
 	["zR  zM", "Unfold all, fold all"],
 	["H  L  gt  gT", "Previous, next tab in this side bar. 2gt goes to tab 2."],
-	["/  gi", "The search box of this pane or window"],
+	["/  gi", "The search box of this pane or window. In Settings: gi is the tab's own search box, / is the top one."],
 	["r", "Rename (file list)"],
 	["q  Escape", "Back to your note. Escape first cancels a half-typed key, like f or g."],
 	["?", "This list"],

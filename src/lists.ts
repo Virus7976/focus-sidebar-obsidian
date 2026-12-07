@@ -317,9 +317,10 @@ export class StopList implements List {
 		return row as HTMLElement;
 	}
 	/** The first text box in this window, for gi. */
-	searchBox(): HTMLElement | null {
+	searchBox(onlySearch = false): HTMLElement | null {
 		const boxes = Array.from(this.root.querySelectorAll<HTMLElement>("input, textarea")).filter((i) => isTyping(i) && i.isShown());
-		return boxes.find((i) => i.closest(SEARCH)) ?? boxes[0] ?? null;
+		const search = boxes.find((i) => i.closest(SEARCH) || /search|filter/i.test((i as HTMLInputElement).placeholder ?? ""));
+		return search ?? (onlySearch ? null : (boxes[0] ?? null));
 	}
 }
 

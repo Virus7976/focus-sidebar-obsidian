@@ -1,5 +1,13 @@
 # What's new
 
+## 1.3.2 (7 Dec 2026)
+
+**gi finds the right search box, and side panes work after a click on their tab.**
+
+- Settings: `gi` goes to the search box of the tab you are in (such as **Search installed plugins** or the Hotkeys filter). A tab with no search box: the top one. `/` always goes to the top search box.
+- The first time you open Settings after Obsidian starts, the cursor no longer stays in the search box.
+- A click on a side bar tab now flashes the pane, so you see where you are. `j` and `k` then work at once, also in plugin panes such as Clips and Notebook Navigator.
+
 ## 1.3.1 (7 Dec 2026)
 
 **Every button on a row, and q closes Settings.**

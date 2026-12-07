@@ -81,6 +81,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	private activeSide: WorkspaceLeaf | null = null;
 	/** When the first g of gg came, for a pane with keys of its own. */
 	private firstG = 0;
+	private flashedAt = 0;
 	/** Elements this plugin made focusable; set back on unload. */
 	private madeFocusable = new Set<HTMLElement>();
 
@@ -103,6 +104,8 @@ export default class SidebarJumpPlugin extends Plugin {
 				if (side) this.claimCtrlKeys(leaf);
 				this.motions.reset();
 				if (side) this.lastSideLeaf[side] = leaf;
+				// You switched to a side pane another way (a click on its tab): show it too.
+				if (side) window.setTimeout(() => this.activeLeaf() === leaf && this.flash(leaf), 0);
 				// You are back in a note by other means: the saved spot is old now.
 				else if (performance.now() > this.keepSpotUntil) this.spot = null;
 			}),
@@ -259,6 +262,9 @@ export default class SidebarJumpPlugin extends Plugin {
 	private flash(leaf: WorkspaceLeaf) {
 		if (!this.settings.flash) return;
 		const el = leaf.view.containerEl;
+		// One flash per switch: a jump also changes the active pane, and both ask for it.
+		if (el.hasClass(FLASH) && performance.now() - this.flashedAt < 300) return;
+		this.flashedAt = performance.now();
 		el.removeClass(FLASH);
 		// Read layout so the animation starts again on a second jump.
 		void el.offsetWidth;
@@ -374,6 +380,9 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (typing || el.isContentEditable || !this.settings.vimKeys) return;
 		const container = leaf.view.containerEl;
 		const list = this.listFor(leaf);
+		// After a click on the pane's tab, the cursor is on the page, not in the pane. A plugin pane listens
+		// for keys in its own box, so put the cursor there first.
+		if (list instanceof StopList && el === el.doc.body) this.focusInside(leaf);
 		// A plugin pane with arrow keys of its own (Notebook Navigator, for example): j, k, h, l, G and Enter
 		// use them, so you move through its list and not its buttons. A pane that ignores the arrow keys
 		// gets the plugin's own moves instead.
@@ -870,12 +879,13 @@ export default class SidebarJumpPlugin extends Plugin {
 			if (where === "content" && this.focusFirstSetting(root)) return;
 			root.querySelector<HTMLElement>(".vertical-tab-nav-item.is-active")?.focus();
 		};
-		const times = [0, 50, 150, 300, 500];
+		// The first time Settings open after Obsidian starts, they are slow: keep looking for a while.
+		const times = [0, 50, 150, 300, 500, 800, 1200, 1800];
 		times.forEach((ms) => window.setTimeout(fix, ms));
 		window.setTimeout(() => {
 			doc.removeEventListener("pointerdown", mark, true);
 			doc.removeEventListener("keydown", mark, true);
-		}, 600);
+		}, 1900);
 	}
 
 	private focusBox(box: HTMLElement | null): boolean {
@@ -957,7 +967,9 @@ export default class SidebarJumpPlugin extends Plugin {
 			},
 			// q: close Settings, back to your note.
 			back: () => setting.close?.(),
+			// /: the search box of Settings. gi: the tab's own search box (installed plugins, hotkeys), if it has one.
 			search,
+			searchHere: () => this.focusBox(list.searchBox(true)) || search(),
 			menu: () => {
 				const rows = list.rows();
 				return openMenu(rows[list.current(rows)]);

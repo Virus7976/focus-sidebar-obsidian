@@ -110,7 +110,7 @@ Obsidian's Settings already move with `j`, `k`, `h`, `l`, `gg`, `G`, `Enter` and
 - `q` closes Settings. `Escape` also closes them: from a setting, the first `Escape` goes to the tab list and the next one closes Settings. `Ctrl+,` opens Settings again;
 - `H` / `L` open the tab above / below, from anywhere in Settings, and take you to its first setting;
 - `Ctrl+o` goes back to the tab you were on before, like Back in a browser. `Ctrl+i` goes forward again;
-- `gi` goes to the search box;
+- `gi` goes to the search box of the tab you are in (such as **Search installed plugins**). A tab with no search box: the top one. `/` always goes to the top search box;
 - `f` / `F` / `t` / `T` + a letter, `;` and `,`: jump to a tab or a setting by its first letter;
 - `}` / `{`: the next / previous group of tabs or settings (Options, Core plugins, Community plugins);
 - counts such as `3j`, `M`, `Ctrl+d` / `Ctrl+u`, `Ctrl+f` / `Ctrl+b`, `zz` / `zt` / `zb`.
@@ -148,7 +148,7 @@ To open the right-click menu with the keyboard:
 | Vim keys in Settings, pop-ups and plugin pages | On | The keys in Settings, in pop-up windows and in pages that plugins make. |
 | Search boxes take the cursor | Off | Off: when Settings or a tab opens, the cursor goes to the list. On: Obsidian puts it in the search box. |
 | Close the side bar on return | Off | If the side bar was closed before you jumped in, close it again when you go back. |
-| Flash the pane when you jump in | On | A short flash shows which pane has the keyboard. It fades at once and does not stay. |
+| Flash the pane when you jump in | On | A short flash shows which pane has the keyboard, when you jump in and when you click a side bar tab. It fades at once and does not stay. |
 | Highlight colour | Obsidian purple | The colour of the flash and of the ring on the row you are on: Obsidian purple, your theme's accent colour, or any colour you pick. |
 | Show what's new after an update | On | Open the list of changes once after each update. |
 

@@ -13,6 +13,8 @@ export interface Actions {
 	back?(): void;
 	/** / and gi: the search box. */
 	search?(): boolean;
+	/** gi, where it differs from /: the search box nearest to you (in Settings, the tab's own). */
+	searchHere?(): boolean;
 	rename?(): boolean;
 	help?(): void;
 	/** m, Shift+F10 or the Menu key: the right-click menu of the row. */
@@ -177,7 +179,7 @@ export class Motions {
 	private afterG(key: string, list: List, act: Actions, n: number, hasCount: boolean): boolean {
 		if (key === "g") return this.goIndex(list, hasCount ? n - 1 : 0);
 		// gi: the search box of this window, as in vim's "go to insert".
-		if (key === "i") return act.search?.() ?? false;
+		if (key === "i") return act.searchHere?.() ?? act.search?.() ?? false;
 		if ((key === "t" || key === "T") && act.tab) {
 			if (key === "t" && hasCount) act.tab(0, n);
 			else act.tab(key === "t" ? n : -n);
