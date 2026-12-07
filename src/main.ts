@@ -438,7 +438,8 @@ export default class SidebarJumpPlugin extends Plugin {
 			else this.goBack();
 			return;
 		}
-		if (typing || el.isContentEditable) return this.why(e, "the focus is in a text box");
+		// Typing in a text box is normal: no note about it.
+		if (typing || el.isContentEditable) return;
 		if (!this.settings.vimKeys) return this.why(e, "Vim keys are off");
 		const container = leaf.view.containerEl;
 		const list = this.listFor(leaf);

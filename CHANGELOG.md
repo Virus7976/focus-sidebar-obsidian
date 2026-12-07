@@ -1,5 +1,9 @@
 # What's new
 
+## 1.3.6 (8 Dec 2026)
+
+- **Explain skipped keys** no longer shows a note for each letter you type in a text box. Typing there is normal, not a skipped key.
+
 ## 1.3.5 (8 Dec 2026)
 
 **j and k work in the side bar, even when another plugin catches them.**
