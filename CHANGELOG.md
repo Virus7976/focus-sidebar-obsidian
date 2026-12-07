@@ -1,5 +1,11 @@
 # What's new
 
+## 1.3.5 (8 Dec 2026)
+
+**j and k work in the side bar, even when another plugin catches them.**
+
+- Some plugins listen to every key on the page and stop the keys they do not use. That blocked `j` and `k` in the file list. Now Sidebar Jump takes the keys of a side bar pane first. Obsidian's own hotkeys still come first, and menus and pop-ups keep their keys.
+
 ## 1.3.4 (7 Dec 2026)
 
 **j and k are no longer blocked by a hidden pop-up.**

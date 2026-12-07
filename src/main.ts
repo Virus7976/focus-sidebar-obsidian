@@ -128,7 +128,7 @@ export default class SidebarJumpPlugin extends Plugin {
 			}),
 		);
 		this.registerDomEvent(activeDocument, "keydown", (e) => this.onKey(e));
-		// Explain skipped keys: a key that never reached onKey was stopped by someone else.
+		// Side pane keys first, before other plugins can stop them.
 		this.registerDomEvent(window, "keydown", (e) => this.watchKey(e), { capture: true });
 		this.watchOverlays();
 		this.watchSettings();
@@ -387,17 +387,23 @@ export default class SidebarJumpPlugin extends Plugin {
 		return !!el.closest(SIDE_BAR) || !!(active && this.sideOf(active));
 	}
 
-	/** Explain skipped keys: a side bar key that never reaches the plugin was stopped by another handler. */
+	/**
+	 * Keys in a side pane are taken at the window, before other plugins. A plugin that listens on the page
+	 * and stops keys it does not use would otherwise block j and k here. Obsidian's own hotkeys still run
+	 * first. Escape, and any key while a menu or pop-up is open, keep the normal path.
+	 */
 	private watchKey(e: KeyboardEvent) {
-		if (!this.explainable(e)) return;
 		const el = e.target as HTMLElement;
-		if (typeof el?.closest !== "function" || !this.sideIsActive(el)) return;
-		window.setTimeout(() => {
-			if (this.seenKey !== e) this.why(e, e.defaultPrevented ? "another plugin or Obsidian used the key first" : "another plugin stopped the key before it reached Sidebar Jump");
-		}, 0);
+		if (typeof el?.closest !== "function" || e.key === "Escape") return;
+		if (!this.focusedSideLeaf(el) || overlayOpen(el.doc, OVERLAY) || e.defaultPrevented) return;
+		this.onKey(e);
+		// Used: no other plugin acts on it too.
+		if (e.defaultPrevented) e.stopPropagation();
 	}
 
 	private onKey(e: KeyboardEvent) {
+		// Already handled at the window (see watchKey).
+		if (this.seenKey === e) return;
 		this.seenKey = e;
 		if (e.isComposing || e.metaKey || e.altKey) return;
 		if (e.ctrlKey && !CTRL_KEYS.includes(e.key)) return;
