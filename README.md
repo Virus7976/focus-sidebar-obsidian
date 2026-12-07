@@ -35,7 +35,7 @@ Obsidian can open a side bar, but it cannot take you back to where you were. Thi
 - can close the side bar again when you go back;
 - loads on mobile.
 
-It is small (one file, about 60 KB), has no dependencies, and does nothing until you use it.
+It is small (one file, about 70 KB), has no dependencies, and does nothing until you use it.
 
 ## Commands
 
@@ -73,6 +73,7 @@ Press `?` in a side bar to see every key.
 | `;` / `,` | Do the last `f` again, forward / back |
 | `}` / `{` | Next / previous folder, open or closed. In the outline: a heading with sub-headings |
 | `-` | Up to the folder the row is in |
+| `m`, `Shift+F10` or the Menu key | The right-click menu of the row |
 | `M` | The row in the middle of what you see |
 | `Ctrl+d` / `Ctrl+u` | Half a page down / up |
 | `Ctrl+f` / `Ctrl+b` | A whole page down / up |
@@ -91,7 +92,7 @@ Keys that need a second key (`f`, `t`, `g`, `z`) and counts (`5`) show a small h
 
 The file list, search results, bookmarks, tags and outline already have arrow keys in Obsidian. The Vim keys use the same focus ring, in your highlight colour. In panes with no arrow keys (such as backlinks), the plugin draws the same kind of ring itself. In a pane with no rows at all, `j` and `k` scroll.
 
-In a pane with no rows but with buttons and boxes, `j` and `k` move between them.
+In a pane with no rows but with buttons and boxes, `j` and `k` move between them. A plugin pane with arrow keys of its own (such as Notebook Navigator) gets `j`, `k`, `h`, `l`, `gg`, `G` and `Enter` through its own arrow keys.
 
 The keys never fire while you type in a text box, a note editor, a menu or a pop-up list.
 
@@ -99,24 +100,35 @@ The keys never fire while you type in a text box, a note editor, a menu or a pop
 
 ## Keys in Settings
 
-Obsidian's Settings already move with `j`, `k`, `h`, `l`, `gg`, `G`, `Enter` and `/`. With **Vim keys in Settings** on, every setting works with the keyboard, also in other plugins' settings:
+Obsidian's Settings already move with `j`, `k`, `h`, `l`, `gg`, `G`, `Enter` and `/`. With **Vim keys in Settings, pop-ups and plugin pages** on, every setting works with the keyboard, also in other plugins' settings:
 
 - `j` / `k` stop on every setting and on a plugin's own buttons;
 - `Enter`, `o` or `Space` uses the row: it flips a switch, clicks a button, opens a dropdown, or puts the cursor in a text box. After a switch, you stay on the row;
 - `Escape` in a text box or a dropdown goes back to its row. The next `Escape` goes to the tab list, and the next one closes Settings;
 - `h` goes back a page (for example from a plugin's sub-page), then to the tab list. `l` or `Enter` on a tab goes back in;
-- `H` / `L` open the tab above / below, from anywhere in Settings;
+- `H` / `L` open the tab above / below, from anywhere in Settings, and take you to its first setting;
 - `Ctrl+o` goes back to the tab you were on before, like Back in a browser. `Ctrl+i` goes forward again;
 - `gi` goes to the search box;
 - `f` / `F` / `t` / `T` + a letter, `;` and `,`: jump to a tab or a setting by its first letter;
 - `}` / `{`: the next / previous group of tabs or settings (Options, Core plugins, Community plugins);
 - counts such as `3j`, `M`, `Ctrl+d` / `Ctrl+u`, `Ctrl+f` / `Ctrl+b`, `zz` / `zt` / `zb`.
 
-Settings put the cursor in the search box when they open. Press `Escape` once and start moving.
+When Settings or a tab opens, the cursor goes to the list, not to the search box. Press `gi` or `/` to search. To let search boxes take the cursor as before, turn on **Search boxes take the cursor**.
 
-## Keys in pop-ups
+## Keys in pop-ups and plugin pages
 
-Other plugins' pop-up windows get the same keys: `j` / `k`, `f`, `gg` / `G`, `gi`, and `Enter` to use a row. This also needs **Vim keys in Settings**.
+Other plugins' pop-up windows, and the pages they make in the main area (a calendar, a library, a list), get the same keys: `j` / `k`, `f`, `gg` / `G`, `gi`, `m`, and `Enter` to use a row. Nothing has to be set up. A page with no buttons at all, such as a calendar made of plain boxes, still works: the plugin moves between the things you can click. Notes, drawings, the graph, PDFs and web pages are left alone, because they have keys of their own.
+
+`Escape` in a search box of a plugin page goes to the list. This needs **Vim keys in Settings, pop-ups and plugin pages**.
+
+## Keys in menus
+
+In any menu, also a right-click menu that opens while you write: `j` / `k` move, `l` opens a sub-menu, `h` goes back, `Enter` uses the item, `Escape` closes it. In a side bar, `Escape` on a menu keeps you in the side bar.
+
+To open the right-click menu with the keyboard:
+
+- in a side bar, a pop-up or a plugin page: `m` on the row;
+- while you write: `Shift+F10` or the Menu key. This is a key of Obsidian itself. It opens the same menu as a right-click at the cursor. When spell check marks a word, that menu is where Obsidian shows the fixes.
 
 ### Escape
 
@@ -131,7 +143,8 @@ Other plugins' pop-up windows get the same keys: `j` / `k`, `f`, `gg` / `G`, `gi
 | --- | --- | --- |
 | Escape goes back | On | `Escape` in a side bar takes you back to your note. |
 | Vim keys | On | The keys in the table above. Turn off to keep only the commands. |
-| Vim keys in Settings and pop-ups | On | The keys in Settings and in pop-up windows. |
+| Vim keys in Settings, pop-ups and plugin pages | On | The keys in Settings, in pop-up windows and in pages that plugins make. |
+| Search boxes take the cursor | Off | Off: when Settings or a tab opens, the cursor goes to the list. On: Obsidian puts it in the search box. |
 | Close the side bar on return | Off | If the side bar was closed before you jumped in, close it again when you go back. |
 | Flash the pane when you jump in | On | A short flash shows which pane has the keyboard. It fades at once and does not stay. |
 | Highlight colour | Obsidian purple | The colour of the flash and of the ring on the row you are on: Obsidian purple, your theme's accent colour, or any colour you pick. |
@@ -139,11 +152,11 @@ Other plugins' pop-up windows get the same keys: `j` / `k`, `f`, `gg` / `G`, `gi
 
 ## For plugin authors
 
-Your plugin does not need to do anything. Settings rows (`.setting-item`), buttons, links and form controls already work. To make a custom view work better, add these attributes to your HTML:
+Your plugin does not need to do anything. Settings rows (`.setting-item`), buttons, links, form controls and your pages in the main area already work. A pane that handles its own arrow keys gets the Vim keys through them. To make a custom view work better, add these attributes to your HTML:
 
 | Attribute | Put it on | What it does |
 | --- | --- | --- |
-| `data-sidebar-jump` | A view in the main area, or a box in it | The Vim keys work in that view. Main-area views are left alone without it. |
+| `data-sidebar-jump` | A box in your view | The Vim keys work only in that box. |
 | `data-sidebar-jump-row` | One row | `j` / `k` stop on the row as one item. Buttons inside it are not stops of their own. `Enter` uses its first control, or clicks the row. |
 | `data-sidebar-jump-label="Name"` | A row | The name `f` + a letter looks at. |
 | `data-sidebar-jump-group` | A row | `{` / `}` stop on it, like a heading. |

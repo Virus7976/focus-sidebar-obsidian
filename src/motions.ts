@@ -15,6 +15,8 @@ export interface Actions {
 	search?(): boolean;
 	rename?(): boolean;
 	help?(): void;
+	/** m, Shift+F10 or the Menu key: the right-click menu of the row. */
+	menu?(): boolean;
 	/** j/k when the pane has no rows: scroll instead. */
 	scroll?(px: number): void;
 }
@@ -78,6 +80,12 @@ export class Motions {
 			if (pending === "z") return this.afterZ(key, list) || this.key(e, list, act, host);
 		}
 
+		if (key === "ContextMenu" || (key === "F10" && e.shiftKey)) {
+			this.count = "";
+			this.hint(null);
+			return act.menu?.() ?? false;
+		}
+
 		if (e.ctrlKey) {
 			if (key === "d" || key === "u") return this.page(list, key === "d" ? 0.5 : -0.5, n);
 			if (key === "f" || key === "b") return this.page(list, key === "f" ? 1 : -1, n);
@@ -127,6 +135,8 @@ export class Motions {
 				return act.right?.() ?? false;
 			case "-":
 				return this.toParent(list);
+			case "m":
+				return act.menu?.() ?? false;
 			case "Enter":
 			case "o":
 			case " ":

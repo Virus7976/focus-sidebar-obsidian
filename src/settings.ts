@@ -7,6 +7,8 @@ export interface SidebarJumpSettings {
 	escapeReturns: boolean;
 	vimKeys: boolean;
 	settingsKeys: boolean;
+	/** Let Settings put the cursor in a search box by itself. Off: only gi or / does. */
+	focusSearch: boolean;
 	collapseOnReturn: boolean;
 	flash: boolean;
 	showWhatsNew: boolean;
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: SidebarJumpSettings = {
 	escapeReturns: true,
 	vimKeys: true,
 	settingsKeys: true,
+	focusSearch: false,
 	collapseOnReturn: false,
 	flash: true,
 	showWhatsNew: true,
@@ -128,9 +131,14 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 										"vimKeys",
 									),
 									toggle(
-										"Vim keys in Settings and pop-ups",
-										"In Settings and in pop-up windows, j and k move to every setting, button and switch. Enter or Space uses it, gi goes to the search box, f and a letter jumps by name. Escape leaves a text box first.",
+										"Vim keys in Settings, pop-ups and plugin pages",
+										"In Settings, in pop-up windows and in pages that plugins make, j and k move to every setting, button and switch. Enter or Space uses it, gi goes to the search box, f and a letter jumps by name. Escape leaves a text box first.",
 										"settingsKeys",
+									),
+									toggle(
+										"Search boxes take the cursor",
+										"Off: when Settings or a tab opens, the cursor goes to the list, not to the search box. Press gi or / to go to the search box. On: Obsidian puts the cursor in the search box, as before.",
+										"focusSearch",
 									),
 								],
 							},

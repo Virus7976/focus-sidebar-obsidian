@@ -201,6 +201,8 @@ const STOP =
 /** A stop's own parts are not stops of their own: a settings row is one stop, with its controls inside. */
 const OWNER = "[data-sidebar-jump-row], .setting-item";
 const RING = "sidebar-jump-stop";
+/** Search and filter boxes are not stops: j would walk into them and start typing. gi and / go there. */
+const SEARCH = ".search-input-container, .setting-group-search, input[type='search']";
 const TEXT_INPUT = /^(text|search|email|url|tel|password|number|date|time|datetime-local|month|week)$/;
 
 let ringEl: HTMLElement | null = null;
@@ -209,6 +211,14 @@ let ringEl: HTMLElement | null = null;
 export function clearRing() {
 	ringEl?.removeClass(RING);
 	ringEl = null;
+}
+
+/** On screen. SVG parts have no isShown, so they count by their size. */
+function shown(el: Element): boolean {
+	const h = el as HTMLElement;
+	if (typeof h.isShown === "function") return h.isShown();
+	const box = el.getBoundingClientRect();
+	return box.width > 0 && box.height > 0;
 }
 
 /** True for an element you type into. */
@@ -231,8 +241,10 @@ export class StopList implements List {
 		const seen = new Set<Element>();
 		for (const el of Array.from(this.root.querySelectorAll<HTMLElement>(STOP))) {
 			if (out.length >= MAX_ROWS) break;
-			if (el.closest("[data-sidebar-jump-ignore], .modal-close-button") || el.hasClass("modal-close-button")) continue;
-			if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" || !el.isShown()) continue;
+			// The close X of a pop-up is skipped: Escape closes it.
+			if (el.closest("[data-sidebar-jump-ignore], .modal-close-button") || (el.hasClass("modal-header-button") && el.querySelector(".lucide-x"))) continue;
+			if (el.closest(SEARCH) && !el.parentElement?.closest(OWNER)) continue;
+			if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" || !shown(el)) continue;
 			// A control inside a settings row (or a marked row) belongs to that row.
 			const owner = el.parentElement?.closest<HTMLElement>(OWNER);
 			const stop = owner && this.root.contains(owner) ? owner : el;
@@ -242,6 +254,22 @@ export class StopList implements List {
 				seen.add(stop);
 				out.push(stop);
 			}
+		}
+		return out.length ? out : this.clickables();
+	}
+	/**
+	 * A page with no buttons or links at all, such as a calendar made of plain boxes: the things that show
+	 * a hand cursor are the things to click. Only the outer one of nested ones counts.
+	 */
+	private clickables(): HTMLElement[] {
+		const out: HTMLElement[] = [];
+		const all = Array.from(this.root.querySelectorAll<HTMLElement>("*")).slice(0, 4000);
+		for (const el of all) {
+			if (out.length >= MAX_ROWS) break;
+			if (!shown(el) || el.closest("[data-sidebar-jump-ignore]")) continue;
+			if (getComputedStyle(el).cursor !== "pointer") continue;
+			if (out.some((o) => o.contains(el))) continue;
+			out.push(el);
 		}
 		return out;
 	}
@@ -289,8 +317,27 @@ export class StopList implements List {
 	}
 	/** The first text box in this window, for gi. */
 	searchBox(): HTMLElement | null {
-		return Array.from(this.root.querySelectorAll<HTMLElement>("input, textarea")).find((i) => isTyping(i) && i.isShown()) ?? null;
+		const boxes = Array.from(this.root.querySelectorAll<HTMLElement>("input, textarea")).filter((i) => isTyping(i) && i.isShown());
+		return boxes.find((i) => i.closest(SEARCH)) ?? boxes[0] ?? null;
 	}
+}
+
+/** m, Shift+F10 or the Menu key: open the right-click menu of a row, as a right-click on it would. */
+export function openMenu(row: Element | undefined): boolean {
+	const el = row as HTMLElement | undefined;
+	if (!el?.isConnected) return false;
+	const box = el.getBoundingClientRect();
+	el.dispatchEvent(
+		new MouseEvent("contextmenu", {
+			bubbles: true,
+			cancelable: true,
+			button: 2,
+			clientX: box.left + Math.min(40, box.width / 2),
+			clientY: box.top + box.height / 2,
+			view: el.win,
+		}),
+	);
+	return true;
 }
 
 /**

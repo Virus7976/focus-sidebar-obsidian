@@ -1,5 +1,20 @@
 # What's new
 
+## 1.3.0 (7 Dec 2026)
+
+**Vim keys in menus, in plugin pages, and in plugin panes with lists of their own.**
+
+- Right-click menus: `j` and `k` move, `l` opens a sub-menu, `h` goes back, `Enter` uses the item. This works in every menu, also one that opens while you write.
+- `m` opens the right-click menu of the row you are on. `Shift+F10` and the Menu key do the same.
+- Pages that plugins make in the main area (a calendar, a library, a list) now get the Vim keys with no setup. Notes, drawings, the graph and other views with keys of their own are left alone.
+- A calendar made of plain boxes, with no buttons, can now be moved through and clicked with `Enter`.
+- Plugin panes with arrow keys of their own, such as Notebook Navigator: `j`, `k`, `h`, `l`, `gg`, `G` and `Enter` use them, so you move through the list and not the buttons at the top.
+- Settings: a search box no longer takes the cursor when Settings or a tab opens. Press `gi` or `/` to go there. To get the old way back, turn on **Search boxes take the cursor**.
+- Settings: `H`, `L`, `Ctrl+o`, `Ctrl+i`, and `Enter` or `l` on a tab now take you into the tab, to its first setting.
+- `Escape` in a filter box (such as in Hotkeys) or in a plugin page's search box goes to the list.
+- Pop-ups: the close X is no longer a stop. `Escape` closes the pop-up.
+- The keys now work in Settings right after you update the plugin, with no need to close Settings first.
+
 ## 1.2.0 (7 Dec 2026)
 
 **Move through Settings, plugin settings and pop-ups with the keyboard.**

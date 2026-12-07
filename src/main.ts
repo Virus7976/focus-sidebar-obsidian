@@ -1,9 +1,9 @@
 import type { StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { EditorSelection, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, View, WorkspaceLeaf } from "obsidian";
+import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, View, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
-import { activate, clearRing, isTyping, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList } from "./lists";
+import { activate, clearRing, isTyping, openMenu, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 
@@ -38,6 +38,8 @@ function cmOf(view: MarkdownView): EditorView | null {
 
 /** Rows that j/k move through: tree items (files, headings, tags, bookmarks) and search matches. */
 const ROW = ".tree-item-self, .search-result-file-match";
+/** Vim keys and the arrow keys they stand for, in a plugin pane with arrow keys of its own. */
+const PANE_KEYS: Record<string, string> = { j: "ArrowDown", k: "ArrowUp", h: "ArrowLeft", l: "ArrowRight", G: "End", Enter: "Enter", o: "Enter" };
 const CURSOR = "sidebar-jump-cursor";
 /** Things that own the keyboard while they are open. */
 const OVERLAY = ".menu, .modal-container, .suggestion-container";
@@ -77,6 +79,8 @@ export default class SidebarJumpPlugin extends Plugin {
 	private overlayClosedAt = -1;
 	/** The side bar pane that is active, by Obsidian's event. The event comes a moment after the change. */
 	private activeSide: WorkspaceLeaf | null = null;
+	/** When the first g of gg came, for a pane with keys of its own. */
+	private firstG = 0;
 	/** Elements this plugin made focusable; set back on unload. */
 	private madeFocusable = new Set<HTMLElement>();
 
@@ -301,7 +305,14 @@ export default class SidebarJumpPlugin extends Plugin {
 	private focusInside(leaf: WorkspaceLeaf) {
 		const container = leaf.view.containerEl;
 		const el = activeDocument.activeElement;
-		if (!el || !container.contains(el) || isTextBox(el)) {
+		if (!el || !container.contains(el) || el === container || isTextBox(el)) {
+			// A plugin pane that made a box of its own focusable (Notebook Navigator, for example) listens for
+			// its keys there. Use that box, as a click in the pane would.
+			const own = paneBox(container);
+			if (own) {
+				own.focus({ preventScroll: true });
+				return;
+			}
 			if (!container.hasAttribute("tabindex")) {
 				container.setAttribute("tabindex", "-1");
 				this.madeFocusable.add(container);
@@ -361,7 +372,29 @@ export default class SidebarJumpPlugin extends Plugin {
 		}
 		if (typing || el.isContentEditable || !this.settings.vimKeys) return;
 		const container = leaf.view.containerEl;
-		if (this.motions.key(e, this.listFor(leaf), this.actionsFor(leaf), container)) e.preventDefault();
+		const list = this.listFor(leaf);
+		// A plugin pane with arrow keys of its own (Notebook Navigator, for example): j, k, h, l, G and Enter
+		// use them, so you move through its list and not its buttons. A pane that ignores the arrow keys
+		// gets the plugin's own moves instead.
+		if (list instanceof StopList && !e.ctrlKey) {
+			// gg: the pane's own Home key.
+			if (e.key === "g" && this.motions.busy() && e.timeStamp - this.firstG < 1500) {
+				if (this.native("Home")) {
+					this.motions.reset();
+					e.preventDefault();
+					return;
+				}
+			}
+			if (e.key === "g") this.firstG = e.timeStamp;
+		}
+		if (list instanceof StopList && !this.motions.busy() && !e.ctrlKey) {
+			const arrow = PANE_KEYS[e.key];
+			if (arrow && this.native(arrow)) {
+				e.preventDefault();
+				return;
+			}
+		}
+		if (this.motions.key(e, list, this.actionsFor(leaf), container)) e.preventDefault();
 	}
 
 	/**
@@ -400,23 +433,26 @@ export default class SidebarJumpPlugin extends Plugin {
 		const row = view.tree?.focusedItem ?? null;
 		this.keepSpotUntil = performance.now() + 1000;
 		window.setTimeout(() => {
-			if (this.activeLeaf() === leaf) return;
-			this.app.workspace.setActiveLeaf(leaf, { focus: true });
+			if (this.activeLeaf() === leaf && leaf.view.containerEl.contains(activeDocument.activeElement)) return;
+			if (this.activeLeaf() !== leaf) this.app.workspace.setActiveLeaf(leaf, { focus: true });
 			this.focusInside(leaf);
 			if (row) view.tree?.setFocusedItem?.(row);
 		}, 0);
 	}
 
 	/**
-	 * A view in the main area that a plugin marked with data-sidebar-jump: the Vim keys work there too.
-	 * Other main-area views (notes, canvas, graph) are never touched; they have keys of their own.
+	 * A view in the main area: one a plugin marked with data-sidebar-jump, or any page a plugin built.
+	 * Notes, canvas, graph and other views with keys of their own are never touched.
 	 */
 	private optedInKey(e: KeyboardEvent, el: HTMLElement) {
-		if (!this.settings.vimKeys || isTyping(el) || e.key === "Escape") return;
+		if (!this.settings.vimKeys) return;
+		if (e.key === "Escape") return this.leaveBoxInPage(e, el);
+		if (isTyping(el)) return;
 		const view = this.activeLeaf()?.view;
-		const box = view?.containerEl.querySelector<HTMLElement>("[data-sidebar-jump]") ?? (view?.containerEl.hasAttribute("data-sidebar-jump") ? view.containerEl : null);
+		const marked = view?.containerEl.querySelector<HTMLElement>("[data-sidebar-jump]") ?? (view?.containerEl.hasAttribute("data-sidebar-jump") ? view.containerEl : null);
+		const box = marked ?? (view && this.settings.settingsKeys && isPluginPage(view) ? pageBox(view) : null);
 		if (!box || !(el === el.doc.body || box.contains(el) || view?.containerEl.contains(el))) return;
-		if (el.closest("[data-sidebar-jump-ignore]")) return;
+		if (el.closest("[data-sidebar-jump-ignore], .cm-editor, canvas, iframe, webview")) return;
 		const list = new StopList(box, this.madeFocusable);
 		const act: Actions = {
 			open: () => {
@@ -427,9 +463,27 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			search: () => this.focusBox(list.searchBox()),
+			menu: () => {
+				const rows = list.rows();
+				return openMenu(rows[list.current(rows)]);
+			},
 			help: () => new HelpModal(this.app).open(),
 		};
 		if (this.motions.key(e, list, act, box)) e.preventDefault();
+	}
+
+	/** Escape in a text box of a plugin page: leave the box and stay on its row, as in Settings. */
+	private leaveBoxInPage(e: KeyboardEvent, el: HTMLElement) {
+		if (!isTyping(el) || el.closest(".cm-editor, [data-sidebar-jump-ignore]")) return;
+		const view = this.activeLeaf()?.view;
+		if (!view?.containerEl.contains(el) || !this.settings.settingsKeys || !isPluginPage(view)) return;
+		const box = pageBox(view);
+		const list = new StopList(box, this.madeFocusable);
+		const row = el.closest<HTMLElement>(".setting-item, [data-sidebar-jump-row]");
+		e.preventDefault();
+		el.blur();
+		const target = row ?? list.rows().find((r) => !isTyping(r) && !r.contains(el));
+		if (target) list.go(target);
 	}
 
 	/** The rows of a pane: its tree if it has one, else its plain rows with the plugin's own ring. */
@@ -460,6 +514,13 @@ export default class SidebarJumpPlugin extends Plugin {
 			return { l, row: rows[l.current(rows)] };
 		};
 		return {
+			menu: () => {
+				const { l, row } = here();
+				if (row) return openMenu(l.el(row) ?? undefined);
+				// A pane with a list of its own: the item it marks as selected.
+				const picked = Array.from(container.querySelectorAll(".has-focus, [aria-selected='true'], .is-selected, [class*='-selected']"));
+				return openMenu(picked[picked.length - 1]);
+			},
 			// The pane's own arrow keys first (they fold, unfold and open as Obsidian does).
 			left: () => {
 				if (this.native("ArrowLeft")) return true;
@@ -572,10 +633,20 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (!setting?.onOpen) return;
 		const own = setting.onOpen;
 		const listen = (doc: Document | undefined) => this.listenIn(doc);
+		const guard = (where: "nav" | "content") => this.keepOutOfSearch(setting, where);
+		let opening = false;
 		setting.onOpen = function (this: SettingsModal) {
-			own.call(this);
+			opening = true;
+			try {
+				own.call(this);
+			} finally {
+				opening = false;
+			}
 			// The window is ready a moment after onOpen.
-			window.setTimeout(() => listen(setting.modalEl?.doc), 0);
+			window.setTimeout(() => {
+				listen(setting.modalEl?.doc);
+				guard("nav");
+			}, 0);
 		};
 		this.register(() => {
 			if (setting.onOpen !== own) setting.onOpen = own;
@@ -586,7 +657,12 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (openTab) {
 			const history = this.tabHistory;
 			setting.openTab = function (this: SettingsModal, tab: SettingsTab) {
+				// You are typing in a box (the search box filters the tabs): leave the cursor there.
+				const before = setting.modalEl?.doc.activeElement as HTMLElement | null | undefined;
+				const typing = !!before && isTyping(before);
 				const r = openTab.call(this, tab);
+				// While Settings open, the cursor goes to the tab list instead (see onOpen).
+				if (!typing && !opening) guard("content");
 				if (!history.moving && tab?.id && history.ids[history.at] !== tab.id) {
 					history.ids.splice(history.at + 1);
 					history.ids.push(tab.id);
@@ -606,6 +682,8 @@ export default class SidebarJumpPlugin extends Plugin {
 			this.register(() => handlers.forEach((h) => scope.unregister(h)));
 		}
 		this.listenIn(activeDocument);
+		// Settings already open (the plugin was just turned on or updated from them): listen there now.
+		if (setting.modalEl?.isConnected) this.listenIn(setting.modalEl.doc);
 
 		// Settings close on Escape before any plugin sees the key. Wrap that Escape: in the empty
 		// search box it moves you to the list first. The next Escape closes Settings, as before.
@@ -629,7 +707,9 @@ export default class SidebarJumpPlugin extends Plugin {
 				if (this.settings.settingsKeys && active && active !== search && content?.contains(active) && (isTyping(active) || active.tagName === "SELECT")) {
 					const row = active.closest<HTMLElement>(".setting-item, [data-sidebar-jump-row]");
 					active.blur();
+					// A filter box above the list (Hotkeys) has no row: go to the first setting.
 					if (row) new StopList(content, this.madeFocusable).go(row);
+					else this.focusFirstSetting(setting.modalEl as HTMLElement);
 					return false;
 				}
 				// A half-typed key (f, g, a count) is cancelled first.
@@ -649,6 +729,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	/** Keys in the Settings window and in pop-up windows (modals), in any of Obsidian's windows. */
 	private onPageKey(e: KeyboardEvent) {
 		if (e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
+		if (this.menuKey(e)) return;
 		if (e.ctrlKey && !SETTINGS_CTRL_KEYS.includes(e.key)) return;
 		if (!this.settings.settingsKeys) return;
 		const el = e.target as HTMLElement;
@@ -681,6 +762,10 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			search: () => this.focusBox(list.searchBox()),
+			menu: () => {
+				const rows = list.rows();
+				return openMenu(rows[list.current(rows)]);
+			},
 		};
 		if (this.motions.key(e, list, act, topModal)) {
 			e.preventDefault();
@@ -688,17 +773,36 @@ export default class SidebarJumpPlugin extends Plugin {
 		}
 	}
 
-	/** Open the tab `by` steps away in the list of tabs, and stay in the same part of Settings. */
-	private settingsNextTab(setting: SettingsModal, root: HTMLElement, by: number, nav: boolean) {
+	/**
+	 * A menu (right-click menus, and plugin menus such as a list of synonyms) moves with the arrow keys.
+	 * j, k, h and l do the same, through the menu's own arrow-key handlers. Works even while a note has the cursor.
+	 */
+	private menuKey(e: KeyboardEvent): boolean {
+		const arrow = ({ j: "ArrowDown", k: "ArrowUp", h: "ArrowLeft", l: "ArrowRight" } as Record<string, string>)[e.key];
+		if (!arrow || e.ctrlKey || e.shiftKey || !this.settings.vimKeys) return false;
+		const doc = (e.target as HTMLElement).doc;
+		if (!doc.body.querySelector(".menu")) return false;
+		const keymap = (this.app as unknown as { keymap?: { windowScopes?: WeakMap<Window, { scope?: { keys?: { key: string | null; modifiers?: string | null; func?: (evt: KeyboardEvent, ctx: unknown) => unknown }[] } }> } }).keymap;
+		const top = keymap?.windowScopes?.get(doc.win)?.scope;
+		const handler = top?.keys?.find((k) => k.key === arrow && !k.modifiers);
+		if (!handler?.func) return false;
+		e.preventDefault();
+		e.stopPropagation();
+		handler.func.call(top, e, { key: arrow, vkey: arrow, modifiers: "" });
+		return true;
+	}
+
+	/** Open the tab `by` steps away in the list of tabs, and go into it. */
+	private settingsNextTab(setting: SettingsModal, root: HTMLElement, by: number) {
 		const items = new SettingsList(true, root).rows() as HTMLElement[];
 		const at = items.findIndex((i) => i.hasClass("is-active"));
 		const next = items[Math.min(items.length - 1, Math.max(0, at + by))];
 		if (!next || next === items[at]) return;
 		next.click();
-		this.afterTabChange(setting, root, nav);
+		this.afterTabChange(setting, root);
 	}
 
-	private settingsHistory(setting: SettingsModal, by: number, nav: boolean) {
+	private settingsHistory(setting: SettingsModal, by: number) {
 		const h = this.tabHistory;
 		const at = h.at + by;
 		const id = h.ids[at];
@@ -709,21 +813,51 @@ export default class SidebarJumpPlugin extends Plugin {
 		} finally {
 			h.moving = false;
 		}
-		if (setting.modalEl) this.afterTabChange(setting, setting.modalEl, nav);
+		if (setting.modalEl) this.afterTabChange(setting, setting.modalEl);
 	}
 
-	/** After a tab change: the cursor goes to the new tab in the list, or to its first setting. */
-	private afterTabChange(setting: SettingsModal, root: HTMLElement, nav: boolean) {
+	/** After H, L, Ctrl+o or Ctrl+i: the cursor goes into the new tab, to its first setting. */
+	private afterTabChange(setting: SettingsModal, root: HTMLElement) {
+		window.setTimeout(() => this.focusFirstSetting(root), 0);
+	}
+
+	private focusFirstSetting(root: HTMLElement): boolean {
+		const content = root.querySelector<HTMLElement>(".vertical-tab-content-container");
+		if (!content) return false;
+		const list = new StopList(content, this.madeFocusable);
+		const first = list.rows().find((r) => !isTyping(r as HTMLElement));
+		if (!first) return false;
+		list.go(first);
+		return true;
+	}
+
+	/**
+	 * Settings and some tabs (Hotkeys, Community plugins) put the cursor in their search box when they open.
+	 * Unless "Search boxes take the cursor" is on, move it to the tab list or the first setting instead.
+	 * Obsidian focuses the box a little later, so look a few times. A click or a key from you stops this.
+	 */
+	private keepOutOfSearch(setting: SettingsModal, where: "nav" | "content") {
+		if (!this.settings.settingsKeys || this.settings.focusSearch) return;
+		const root = setting.modalEl;
+		if (!root) return;
+		const doc = root.doc;
+		let yours = false;
+		const mark = () => (yours = true);
+		doc.addEventListener("pointerdown", mark, true);
+		doc.addEventListener("keydown", mark, true);
+		const fix = () => {
+			const a = doc.activeElement as HTMLElement | null;
+			if (yours || !a || !root.contains(a) || !(isTyping(a) || a.closest(".search-input-container, .setting-group-search"))) return;
+			a.blur();
+			if (where === "content" && this.focusFirstSetting(root)) return;
+			root.querySelector<HTMLElement>(".vertical-tab-nav-item.is-active")?.focus();
+		};
+		const times = [0, 50, 150, 300, 500];
+		times.forEach((ms) => window.setTimeout(fix, ms));
 		window.setTimeout(() => {
-			if (nav) {
-				root.querySelector<HTMLElement>(".vertical-tab-nav-item.is-active")?.focus();
-				return;
-			}
-			const content = root.querySelector<HTMLElement>(".vertical-tab-content-container");
-			if (!content) return;
-			const first = new StopList(content, this.madeFocusable).rows()[0];
-			if (first) new StopList(content, this.madeFocusable).go(first);
-		}, 0);
+			doc.removeEventListener("pointerdown", mark, true);
+			doc.removeEventListener("keydown", mark, true);
+		}, 600);
 	}
 
 	private focusBox(box: HTMLElement | null): boolean {
@@ -746,19 +880,27 @@ export default class SidebarJumpPlugin extends Plugin {
 		// Ctrl+o / Ctrl+i: the tab you were on before / after, like Back and Forward in a browser.
 		if (e.ctrlKey && (e.key === "o" || e.key === "i")) {
 			done();
-			this.settingsHistory(setting, e.key === "o" ? -1 : 1, nav);
+			this.settingsHistory(setting, e.key === "o" ? -1 : 1);
 			return;
 		}
 		// H / L: the tab above / below in the list, from anywhere in Settings.
 		if ((e.key === "H" || e.key === "L") && !this.motions.busy()) {
 			done();
-			this.settingsNextTab(setting, root, e.key === "H" ? -1 : 1, nav);
+			this.settingsNextTab(setting, root, e.key === "H" ? -1 : 1);
 			return;
 		}
 
 		if (nav) {
-			// The tab list: Obsidian handles j, k, h, l, gg, G, Enter and / itself; add the rest.
-			const own = ["j", "k", "h", "l", "G", "Enter", "/", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab"];
+			// Enter, l or Space on a tab: open it and go in, to its first setting.
+			const item = el.closest<HTMLElement>(".vertical-tab-nav-item");
+			if (item && (e.key === "Enter" || e.key === "l" || e.key === " ") && !this.motions.busy()) {
+				done();
+				if (!item.hasClass("is-active")) item.click();
+				this.afterTabChange(setting, root);
+				return;
+			}
+			// The tab list: Obsidian handles j, k, h, gg, G and / itself; add the rest.
+			const own = ["j", "k", "h", "G", "/", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab"];
 			if (own.includes(e.key) && !this.motions.busy()) return;
 			if (this.motions.key(e, new SettingsList(true, root), { search }, root)) {
 				e.preventDefault();
@@ -785,6 +927,10 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			search,
+			menu: () => {
+				const rows = list.rows();
+				return openMenu(rows[list.current(rows)]);
+			},
 		};
 		if (this.motions.key(e, list, act, root)) {
 			e.preventDefault();
@@ -808,4 +954,35 @@ interface SettingsModal {
 	openTabById?(id: string): unknown;
 	onHistoryBack?(): void;
 	focusSidebar?(): void;
+}
+
+function pageBox(view: View): HTMLElement {
+	return view instanceof ItemView ? view.contentEl : view.containerEl;
+}
+
+/** Views with keys of their own: notes, drawings, graphs, files, web pages. The Vim keys stay out of them. */
+const OWN_KEYS = new Set(["markdown", "canvas", "graph", "localgraph", "pdf", "image", "audio", "video", "empty", "webviewer", "bases", "excalidraw", "kanban", "release-notes"]);
+
+/**
+ * A page a plugin built in the main area, such as a library, a calendar or a list: the Vim keys work there
+ * with no setup. Views with keys of their own are left alone, and so is a page that is mostly one drawing area.
+ */
+function isPluginPage(view: View): boolean {
+	if (OWN_KEYS.has(view.getViewType())) return false;
+	const box = pageBox(view);
+	if (box.querySelector(".cm-editor, iframe, webview")) return false;
+	const area = box.clientWidth * box.clientHeight;
+	for (const c of Array.from(box.querySelectorAll<HTMLCanvasElement>("canvas"))) if (c.clientWidth * c.clientHeight > area / 2) return false;
+	return true;
+}
+
+/** The main box of a plugin pane, if the plugin made one focusable: it fills most of the pane and is not a control. */
+function paneBox(container: HTMLElement): HTMLElement | null {
+	const area = container.clientWidth * container.clientHeight;
+	if (!area) return null;
+	for (const el of Array.from(container.querySelectorAll<HTMLElement>("[tabindex]"))) {
+		if (el.matches("button, a, input, select, textarea, [role='button'], .clickable-icon, .tree-item-self")) continue;
+		if (el.clientWidth * el.clientHeight >= area * 0.4) return el;
+	}
+	return null;
 }

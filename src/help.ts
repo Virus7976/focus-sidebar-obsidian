@@ -11,6 +11,7 @@ const KEYS: [string, string][] = [
 	[";  ,", "Do the last f again, forward or back"],
 	["}  {", "Next, previous folder (open or closed), or heading with sub-headings"],
 	["-", "Up to the folder this row is in"],
+	["m  Shift+F10", "The right-click menu of the row. In a menu: j k move, l opens a sub-menu, h goes back, Enter uses it."],
 	["M", "The row in the middle of what you see"],
 	["Ctrl+d  Ctrl+u", "Half a page down, up"],
 	["Ctrl+f  Ctrl+b", "A whole page down, up"],
