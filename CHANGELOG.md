@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.11 (8 Dec 2026)
+
+- A folder in the file list could look open but show no files, after you closed it and opened it again. Obsidian's close animation ended late and took the files away. Now `h` and `l` open and close folders with no animation, so this does not happen. `l` on a folder that is already stuck brings its files back, and `j` no longer goes into files you cannot see.
+
 ## 1.4.10 (8 Dec 2026)
 
 - In a plugin's side list with text under its rows (such as a check in Spaced Writing), `j` and `k` now scroll the text when the next stop is far away or there is none. So you can read right to the bottom. `G` goes to the very end and `gg` to the top. Obsidian's own lists (files, outline) still move one row at a time.

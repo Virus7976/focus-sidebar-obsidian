@@ -710,6 +710,12 @@ export default class SidebarJumpPlugin extends Plugin {
 			},
 			// The pane's own arrow keys first (they fold, unfold and open as Obsidian does).
 			left: () => {
+				// A folder: close it here, with no animation (see TreeList.fold). Obsidian's arrow key animates.
+				const t = here();
+				if (t.l instanceof TreeList && t.row && t.l.isGroup(t.row) && t.l.isOpen(t.row)) {
+					t.l.fold(t.row, false);
+					return true;
+				}
 				if (this.native("ArrowLeft")) return true;
 				const { l, row } = here();
 				if (!row) return true;
@@ -722,6 +728,11 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			right: () => {
+				const t = here();
+				if (t.l instanceof TreeList && t.row && (t.l.isBroken(t.row) || (t.l.isGroup(t.row) && !t.l.isOpen(t.row)))) {
+					t.l.fold(t.row, true);
+					return true;
+				}
 				if (this.native("ArrowRight")) return true;
 				const { l, row } = here();
 				if (!row) return true;
