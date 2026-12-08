@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.3 (8 Dec 2026)
+
+- After `Alt+Tab` back to Obsidian, the cursor can be in a side pane while Obsidian marks a note as the active pane. Obsidian then hides the ring, so `j` and `k` moved a ring you could not see. Now the first key makes the side pane active, and the ring shows. `Escape` then goes back to the note you were in.
+
 ## 1.4.2 (8 Dec 2026)
 
 - After `Ctrl+Tab` (or a click on a tab) in a side bar, the cursor now goes into the pane. Before, it stayed outside: Notebook Navigator then missed `j` and `k`, and only the buttons at the top moved.

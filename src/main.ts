@@ -456,6 +456,13 @@ export default class SidebarJumpPlugin extends Plugin {
 		}
 
 		const typing = isTextBox(el);
+		// The cursor is in a side pane, but Obsidian marks another pane as active (this can happen after
+		// Alt+Tab). Obsidian hides the ring then, so the keys move an invisible ring. Make the pane active,
+		// and remember the note you were in, so Escape goes back there.
+		if (e.key !== "Escape" && this.activeLeaf() !== leaf) {
+			this.saveSpot();
+			this.app.workspace.setActiveLeaf(leaf, { focus: false });
+		}
 
 		if (e.key === "Escape") {
 			// A half-typed key (f, g, z, a count) is cancelled first, and nothing else happens.
