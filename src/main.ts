@@ -147,6 +147,12 @@ export default class SidebarJumpPlugin extends Plugin {
 			}),
 		);
 		this.registerDomEvent(activeDocument, "keydown", (e) => this.onKey(e));
+		// The side pane that had the keyboard last; cleared when anything else gets it.
+		this.registerDomEvent(window, "focusin", (e) => {
+			const t = e.target as HTMLElement | null;
+			if (!t || t === activeDocument.body) return;
+			this.lastFocusSide = t.closest?.(SIDE_BAR) ? this.focusedSideLeaf(t) : null;
+		}, { capture: true });
 		// Side pane keys first, before other plugins can stop them.
 		this.registerDomEvent(window, "keydown", (e) => this.watchKey(e), { capture: true });
 		this.watchOverlays();
@@ -222,7 +228,11 @@ export default class SidebarJumpPlugin extends Plugin {
 		// The file list and some other panes keep focus on the page body and take keys as the active pane.
 		if (!el || el === activeDocument.body) {
 			const active = this.activeLeaf();
-			return active && this.sideOf(active) ? active : null;
+			if (active && this.sideOf(active)) return active;
+			// The keyboard was last in a side pane, and nothing took it since (after Alt+Tab, Obsidian can
+			// mark a note or drawing as active while the cursor is on the bare page).
+			const last = this.lastFocusSide;
+			return last && last.view.containerEl.isShown() ? last : null;
 		}
 		if (!el.closest(SIDE_BAR)) return null;
 		for (const side of ["left", "right"] as const) {
@@ -352,6 +362,9 @@ export default class SidebarJumpPlugin extends Plugin {
 				view.currentMode.applyScroll(spot.previewScroll);
 			}
 			if (view.getMode() === "source") view.editor.focus();
+		} else if (activeDocument.activeElement === activeDocument.body) {
+			// A drawing or another plugin view: give it the keyboard, as a click would, so its keys work.
+			paneBox(view.containerEl)?.focus({ preventScroll: true });
 		}
 		this.spot = null;
 	}
@@ -412,6 +425,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	private seenKey: KeyboardEvent | null = null;
+	private lastFocusSide: WorkspaceLeaf | null = null;
 
 	/** The keys are meant for a side pane: the focus or the active pane is in a side bar. */
 	private sideIsActive(el: Element): boolean {

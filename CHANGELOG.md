@@ -1,5 +1,11 @@
 # What's new
 
+## 1.4.4 (8 Dec 2026)
+
+- After `Alt+Tab`, Obsidian can mark a note or a drawing as active while the cursor is on the bare page. Now `j` and `k` still go to the side pane you were in last.
+- `Escape` back to a drawing (or another plugin view) gives it the keyboard, so its keys work at once, with no click.
+- With Excalidraw Hotkeys: update it to 0.9.3 too. Before, it took `J` and `K` for an open drawing in this case.
+
 ## 1.4.3 (8 Dec 2026)
 
 - After `Alt+Tab` back to Obsidian, the cursor can be in a side pane while Obsidian marks a note as the active pane. Obsidian then hides the ring, so `j` and `k` moved a ring you could not see. Now the first key makes the side pane active, and the ring shows. `Escape` then goes back to the note you were in.
