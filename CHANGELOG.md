@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.9 (8 Dec 2026)
+
+- In a plugin's side list (such as Spaced Writing), the buttons at the top (filter, sort, new) are now stops too. Press `k` on the first row to go up to them, and `Enter` to use one. A menu that opens moves with `j` / `k`, and `Enter` picks.
+
 ## 1.4.8 (8 Dec 2026)
 
 - In a side list where a row opens to show buttons (such as **Right** and **Wrong** under a word in Spaced Writing), `j` and `k` now stop on those buttons too. `Enter` clicks the one you are on. Before, `j` jumped over them to the next row.

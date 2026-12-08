@@ -110,6 +110,8 @@ export class TreeList implements List {
 /** Plain rows with no tree behind them (search results, backlinks): the plugin draws its own ring. */
 /** Controls under an open row that j and k stop on, as well as the rows. */
 const INNER = ["button", "a[href]", "[role='button']", "input[type='checkbox']"];
+/** The buttons at the top of a side pane. */
+const HEAD = ".nav-header .clickable-icon";
 
 export class RowList implements List {
 	constructor(
@@ -121,7 +123,8 @@ export class RowList implements List {
 	rows(): Element[] {
 		// The rows, and the buttons a row shows when it opens (such as Right and Wrong under a word):
 		// those are stops too, in page order. Buttons inside a row itself belong to that row.
-		const extra = INNER.map((c) => `.tree-item ${c}`).join(", ");
+		// The pane's buttons at the top (filter, sort, new) come first: k from the first row goes up to them.
+		const extra = [...INNER.map((c) => `.tree-item ${c}`), HEAD].join(", ");
 		return Array.from(this.container.querySelectorAll<HTMLElement>(`${this.selector}, ${extra}`)).filter((r) => {
 			if (!r.isShown() || r.closest(".is-collapsed > .tree-item-children")) return false;
 			if (r.matches(this.selector)) return true;
@@ -131,7 +134,11 @@ export class RowList implements List {
 	current(rows: Element[]): number {
 		const c = this.cursor();
 		if (c) return rows.indexOf(c);
-		return rows.findIndex((r) => r.hasClass("is-active"));
+		const active = rows.findIndex((r) => r.hasClass("is-active"));
+		if (active >= 0) return active;
+		// Nothing marked yet: just above the first row, so the first j lands on a row, not a top button.
+		const first = rows.findIndex((r) => r.matches(this.selector));
+		return first > 0 ? first - 1 : -1;
 	}
 	go(row: Element) {
 		this.setCursor(row as HTMLElement);
