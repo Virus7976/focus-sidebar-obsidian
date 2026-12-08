@@ -1,6 +1,6 @@
 {
 	"name": "sidebar-jump",
-	"version": "1.4.4",
+	"version": "1.4.5",
 	"description": "Jump into a side bar with the keyboard, work there, and jump back to where you were writing.",
 	"main": "main.js",
 	"private": true,

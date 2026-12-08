@@ -8,7 +8,11 @@
 
 /* Obsidian's own keyboard row in side bars (file list, outline, tags, bookmarks, search), in the same colour. */
 body:not(.is-phone) .mod-sidedock .workspace-leaf.mod-active .tree-item-self.has-focus,
-body:not(.is-phone) .mod-sidedock .workspace-leaf.mod-active .search-result-file-match.has-focus {
+body:not(.is-phone) .mod-sidedock .workspace-leaf.mod-active .search-result-file-match.has-focus,
+/* Also while you work in the pane and Obsidian marks another pane as active (a plugin can do that). */
+body:not(.is-phone) .sidebar-jump-here .tree-item-self.has-focus,
+body:not(.is-phone) .sidebar-jump-here .search-result-file-match.has-focus,
+body:not(.is-phone) .mod-sidedock .workspace-leaf-content:focus-within .tree-item-self.has-focus {
 	box-shadow: 0 0 0 2px var(--sidebar-jump-color, #8a5cf5);
 }
 

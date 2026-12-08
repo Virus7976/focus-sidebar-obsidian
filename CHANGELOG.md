@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.5 (8 Dec 2026)
+
+- The ring on your row in the file list (and other side lists) no longer disappears while you move. Obsidian shows it only in the active pane, and some plugins make another pane active for a moment. Now the ring stays while you work in the pane, and goes away when you go back to your note.
+
 ## 1.4.4 (8 Dec 2026)
 
 - After `Alt+Tab`, Obsidian can mark a note or a drawing as active while the cursor is on the bare page. Now `j` and `k` still go to the side pane you were in last.

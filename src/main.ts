@@ -75,6 +75,8 @@ const SETTINGS_CTRL_KEYS = [...CTRL_KEYS, "o", "i"];
 const FLASH = "sidebar-jump-flash";
 const FLASH_MS = 700;
 const TAB_FLASH = "sidebar-jump-tab-flash";
+/** On the side pane you work in with the keys: its ring stays visible even if another pane is marked active. */
+const HERE = "sidebar-jump-here";
 const COLOR_VAR = "--sidebar-jump-color";
 /** Obsidian's own purple, the default accent. */
 const PURPLE = "#8a5cf5";
@@ -152,6 +154,7 @@ export default class SidebarJumpPlugin extends Plugin {
 			const t = e.target as HTMLElement | null;
 			if (!t || t === activeDocument.body) return;
 			this.lastFocusSide = t.closest?.(SIDE_BAR) ? this.focusedSideLeaf(t) : null;
+			if (!this.lastFocusSide) this.markHere(null);
 		}, { capture: true });
 		// Side pane keys first, before other plugins can stop them.
 		this.registerDomEvent(window, "keydown", (e) => this.watchKey(e), { capture: true });
@@ -181,7 +184,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		clearPicked();
 		activeDocument.body.style.removeProperty(COLOR_VAR);
 		this.setCursor(null);
-		activeDocument.querySelectorAll(`.${FLASH}, .${TAB_FLASH}`).forEach((el) => el.removeClasses([FLASH, TAB_FLASH]));
+		activeDocument.querySelectorAll(`.${FLASH}, .${TAB_FLASH}, .${HERE}`).forEach((el) => el.removeClasses([FLASH, TAB_FLASH, HERE]));
 		for (const el of this.madeFocusable) el.removeAttribute("tabindex");
 		this.madeFocusable.clear();
 	}
@@ -346,6 +349,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (spot) ws.iterateAllLeaves((l) => (alive ||= l === spot.leaf));
 		const leaf = spot && alive ? spot.leaf : ws.getMostRecentLeaf();
 		this.setCursor(null);
+		this.markHere(null);
 		if (this.opened && this.settings.collapseOnReturn) this.split(this.opened).collapse();
 		this.opened = null;
 		if (!leaf) return;
@@ -425,6 +429,15 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	private seenKey: KeyboardEvent | null = null;
+
+	private here: HTMLElement | null = null;
+	private markHere(leaf: WorkspaceLeaf | null) {
+		const el = leaf?.view.containerEl ?? null;
+		if (el === this.here) return;
+		this.here?.removeClass(HERE);
+		this.here = el;
+		el?.addClass(HERE);
+	}
 	private lastFocusSide: WorkspaceLeaf | null = null;
 
 	/** The keys are meant for a side pane: the focus or the active pane is in a side bar. */
@@ -470,6 +483,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		}
 
 		const typing = isTextBox(el);
+		if (e.key !== "Escape") this.markHere(leaf);
 		// The cursor is in a side pane, but Obsidian marks another pane as active (this can happen after
 		// Alt+Tab). Obsidian hides the ring then, so the keys move an invisible ring. Make the pane active,
 		// and remember the note you were in, so Escape goes back there.
