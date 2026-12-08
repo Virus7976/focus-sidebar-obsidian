@@ -46,6 +46,7 @@ It is small (one file, about 70 KB), has no dependencies, and does nothing until
 | Toggle focus: left side bar / back | Into the left side bar. From a side bar: back to your note. |
 | Toggle focus: right side bar / back | Into the right side bar. From a side bar: back to your note. |
 | Go back to where I was | Back to the note, cursor, selection and scroll you left. |
+| Toggle: keep the cursor in the middle | Turns the **Keep the cursor in the middle** setting on or off. Give it a hotkey in **Settings → Hotkeys**. |
 
 The plugin sets no hotkeys by itself. In **Settings → Sidebar Jump → Keys**, **Use suggested keys** gives:
 
@@ -146,6 +147,7 @@ To open the right-click menu with the keyboard:
 | Escape goes back | On | `Escape` in a side bar takes you back to your note. |
 | Vim keys | On | The keys in the table above. Turn off to keep only the commands. |
 | Vim keys in Settings, pop-ups and plugin pages | On | The keys in Settings, in pop-up windows and in pages that plugins make. |
+| Keep the cursor in the middle | Off | When a key moves the cursor, the list scrolls smoothly so the row stays in the middle of the pane, like Vim's `scrolloff`. Works in the file list, the outline, plugin side lists, Settings and pop-ups. Not in panes that move with their own arrow keys (such as Notebook Navigator). |
 | Search boxes take the cursor | Off | Off: when Settings or a tab opens, the cursor goes to the list. On: Obsidian puts it in the search box. |
 | Close the side bar on return | Off | If the side bar was closed before you jumped in, close it again when you go back. |
 | Flash the pane when you jump in | On | A short flash shows which pane has the keyboard, and its tab lights up, when you jump in, switch tabs or click a side bar tab. It fades at once and does not stay. |

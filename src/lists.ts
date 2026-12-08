@@ -21,6 +21,19 @@ export interface TreeItem {
 	getTitle?(): string;
 }
 
+/** How the cursor row comes into view. Set from the plugin's settings. */
+export const view = { center: false };
+
+/**
+ * Bring a row into view. With "Keep the cursor in the middle" on, it scrolls smoothly so the row sits in the
+ * middle of the pane, as Vim's scrolloff does. Otherwise only as far as needed.
+ */
+export function bringIntoView(el: Element | null | undefined) {
+	if (!el) return;
+	if (view.center) el.scrollIntoView({ block: "center", behavior: "smooth" });
+	else el.scrollIntoView({ block: "nearest" });
+}
+
 /** A stop, so a very long list cannot hang the app. */
 export const MAX_ROWS = 20000;
 
@@ -78,7 +91,10 @@ export class TreeList implements List {
 	}
 	go(row: Element) {
 		const item = this.item(row);
-		if (item) this.tree.setFocusedItem?.(item);
+		if (!item) return;
+		this.tree.setFocusedItem?.(item);
+		// Obsidian scrolls the row just into view; in the middle when that is set.
+		if (view.center) bringIntoView(item.selfEl);
 	}
 	label(row: Element): string {
 		const item = this.item(row);
@@ -209,7 +225,7 @@ export class SettingsList implements List {
 		const el = row as HTMLElement;
 		if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
 		el.focus({ preventScroll: true });
-		el.scrollIntoView({ block: "nearest" });
+		bringIntoView(el);
 	}
 	label(row: Element): string {
 		const name = this.nav ? row : (row.querySelector(".setting-item-name") ?? row);
@@ -341,7 +357,7 @@ export class StopList implements List {
 			this.madeFocusable.add(el);
 		}
 		el.focus({ preventScroll: true });
-		el.scrollIntoView({ block: "nearest" });
+		bringIntoView(el);
 		pick(null);
 		if (ringEl !== el) {
 			ringEl?.removeClass(RING);

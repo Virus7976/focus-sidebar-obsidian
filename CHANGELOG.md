@@ -1,5 +1,10 @@
 # What's new
 
+## 1.5.0 (8 Dec 2026)
+
+- New setting: **Keep the cursor in the middle**. When `j`, `k` or another key moves the cursor, the list scrolls smoothly so the row stays in the middle of the pane, not at the bottom edge. A new command, **Toggle: keep the cursor in the middle**, turns it on and off, so you can give it a hotkey.
+- In a plugin's side list that draws itself again when you open a row (such as Spaced Writing), the cursor now stays on the same row. Before, it went back to the top.
+
 ## 1.4.12 (8 Dec 2026)
 
 - `Enter` on a folder now opens and closes it with no animation too, the same as `h` and `l` in 1.4.11. Before, fast `Enter` presses could leave a folder that looked open but showed no files. `Enter` on a file still opens the file.

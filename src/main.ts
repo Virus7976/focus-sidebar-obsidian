@@ -3,7 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, View, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
-import { activate, clearPicked, clearRing, isTyping, openMenu, paneScroller, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList } from "./lists";
+import { activate, bringIntoView, clearPicked, clearRing, isTyping, openMenu, paneScroller, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 
@@ -93,6 +93,8 @@ export default class SidebarJumpPlugin extends Plugin {
 	private opened: Side | null = null;
 	private lastSideLeaf: Record<Side, WorkspaceLeaf | null> = { left: null, right: null };
 	private cursorEl: HTMLElement | null = null;
+	/** The cursor row by name and place, to find it again when a plugin draws its list anew. */
+	private cursorKey: { container: HTMLElement; label: string; index: number } | null = null;
 	private motions = new Motions();
 	/** Settings tabs you opened, for Ctrl+o and Ctrl+i. */
 	private tabHistory = { ids: [] as string[], at: -1, moving: false };
@@ -122,6 +124,15 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.addCommand({ id: "toggle-left", name: "Toggle focus: left side bar / back", callback: () => void this.toggle("left") });
 		this.addCommand({ id: "toggle-right", name: "Toggle focus: right side bar / back", callback: () => void this.toggle("right") });
 		this.addCommand({ id: "go-back", name: "Go back to where I was", callback: () => this.goBack() });
+		this.addCommand({
+			id: "toggle-center",
+			name: "Toggle: keep the cursor in the middle",
+			callback: () => {
+				this.settings.centerCursor = !this.settings.centerCursor;
+				void this.saveSettings();
+				new Notice(this.settings.centerCursor ? "The cursor stays in the middle" : "The cursor moves freely");
+			},
+		});
 
 		this.registerEvent(
 			this.app.workspace.on("active-leaf-change", (leaf) => {
@@ -198,9 +209,10 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.applyColor();
 	}
 
-	/** The highlight colour, as a CSS variable the styles read. */
+	/** The highlight colour, as a CSS variable the styles read, and how rows scroll into view. */
 	applyColor() {
 		const s = this.settings;
+		view.center = s.centerCursor;
 		const color = s.highlight === "accent" ? "var(--interactive-accent)" : s.highlight === "custom" && /^#[0-9a-f]{3,8}$/i.test(s.customColor) ? s.customColor : PURPLE;
 		activeDocument.body.style.setProperty(COLOR_VAR, color);
 	}
@@ -686,7 +698,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		return new RowList(
 			container,
 			ROW,
-			() => (this.cursorIn(container) ? this.cursorEl : null),
+			() => this.cursorFor(container),
 			(row) => this.setCursor(row),
 		);
 	}
@@ -746,7 +758,12 @@ export default class SidebarJumpPlugin extends Plugin {
 				// A folder: open or close it with no animation (see TreeList.fold). A click animates.
 				if (l instanceof TreeList && l.isFolder(row)) l.fold(row, null);
 				else if (l instanceof StopList) activate(row);
-				else (row as HTMLElement).click();
+				else {
+					(row as HTMLElement).click();
+					// A plugin may draw its list anew on the click (at once, or after it has looked
+					// something up): put the cursor back on the same row.
+					if (l instanceof RowList) for (const ms of [0, 300, 1500]) window.setTimeout(() => void this.cursorFor(container), ms);
+				}
 				return true;
 			},
 			tab: (by, to) => void this.cycleTab(leaf, by, to),
@@ -794,10 +811,37 @@ export default class SidebarJumpPlugin extends Plugin {
 	private setCursor(row: HTMLElement | null) {
 		this.cursorEl?.removeClass(CURSOR);
 		this.cursorEl = row;
+		this.cursorKey = null;
 		if (row) {
 			row.addClass(CURSOR);
-			row.scrollIntoView({ block: "nearest" });
+			bringIntoView(row);
+			const container = row.closest<HTMLElement>(".workspace-leaf-content");
+			const stops = container ? this.cursorStops(container) : [];
+			if (container) this.cursorKey = { container, label: cursorLabel(row), index: stops.indexOf(row) };
 		}
+	}
+
+	/** Rows and buttons the drawn cursor can be on, in page order. */
+	private cursorStops(container: HTMLElement): HTMLElement[] {
+		return Array.from(container.querySelectorAll<HTMLElement>(`${ROW}, button, [role='button'], a[href], .clickable-icon`)).filter((r) => r.isShown());
+	}
+
+	/**
+	 * The cursor row in this pane. A plugin that draws its whole list again (Spaced Writing does, when you
+	 * open a row) throws the old row away: then find the new row with the same name, nearest the old place.
+	 */
+	private cursorFor(container: HTMLElement): HTMLElement | null {
+		if (this.cursorIn(container)) return this.cursorEl;
+		const key = this.cursorKey;
+		if (!key || key.container !== container || !container.isConnected) return null;
+		const stops = this.cursorStops(container);
+		let best: HTMLElement | null = null;
+		for (const [i, r] of stops.entries()) {
+			if (cursorLabel(r) !== key.label) continue;
+			if (!best || Math.abs(i - key.index) < Math.abs(stops.indexOf(best) - key.index)) best = r;
+		}
+		if (best) this.setCursor(best);
+		return best;
 	}
 
 	/** Panes with no rows (a calendar, a plugin view) scroll instead. */
@@ -1198,6 +1242,11 @@ interface SettingsModal {
 
 function pageBox(view: View): HTMLElement {
 	return view instanceof ItemView ? view.contentEl : view.containerEl;
+}
+
+/** A row's name, to find it again after a redraw. The word or file name, without the label beside it. */
+function cursorLabel(el: Element): string {
+	return (el.querySelector(".tree-item-inner, .search-result-file-title") ?? el).textContent?.trim() ?? "";
 }
 
 /** Views with keys of their own: notes, drawings, graphs, files, web pages. The Vim keys stay out of them. */
