@@ -983,7 +983,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	/** Keys in the Settings window and in pop-up windows (modals), in any of Obsidian's windows. */
 	private onPageKey(e: KeyboardEvent) {
 		if (this.dispatching || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
-		if (this.menuKey(e)) return;
+		if (this.menuKey(e) || this.suggestKey(e)) return;
 		if (e.ctrlKey && !SETTINGS_CTRL_KEYS.includes(e.key)) return;
 		if (!this.settings.settingsKeys) return;
 		const el = e.target as HTMLElement;
@@ -1048,6 +1048,23 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (!arrow || e.ctrlKey || e.shiftKey || !this.settings.vimKeys) return false;
 		const doc = (e.target as HTMLElement).doc;
 		if (!overlayOpen(doc, ".menu")) return false;
+		return this.scopeArrow(e, arrow);
+	}
+
+	/**
+	 * A pick list (the command palette, the quick switcher, a template's list of choices, link suggestions)
+	 * keeps the cursor in its text box, so plain j and k must type. Ctrl+j and Ctrl+k move down and up.
+	 */
+	private suggestKey(e: KeyboardEvent): boolean {
+		if (!e.ctrlKey || e.shiftKey || !this.settings.vimKeys) return false;
+		const arrow = ({ j: "ArrowDown", k: "ArrowUp" } as Record<string, string>)[e.key];
+		if (!arrow || !overlayOpen((e.target as HTMLElement).doc, ".suggestion-container, .prompt")) return false;
+		return this.scopeArrow(e, arrow);
+	}
+
+	/** Run the arrow-key handler of the top key scope (the open menu or pick list). */
+	private scopeArrow(e: KeyboardEvent, arrow: string): boolean {
+		const doc = (e.target as HTMLElement).doc;
 		const keymap = (this.app as unknown as { keymap?: { windowScopes?: WeakMap<Window, { scope?: { keys?: { key: string | null; modifiers?: string | null; func?: (evt: KeyboardEvent, ctx: unknown) => unknown }[] } }> } }).keymap;
 		const top = keymap?.windowScopes?.get(doc.win)?.scope;
 		const handler = top?.keys?.find((k) => k.key === arrow && !k.modifiers);

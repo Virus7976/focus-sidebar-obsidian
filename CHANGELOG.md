@@ -1,5 +1,9 @@
 # What's new
 
+## 1.5.1 (8 Dec 2026)
+
+- In a pick list with a text box, such as a template's list of choices, the command palette or the quick switcher, `Ctrl+J` now moves down and `Ctrl+K` moves up. Plain `j` and `k` still type in the box.
+
 ## 1.5.0 (8 Dec 2026)
 
 - New setting: **Keep the cursor in the middle**. When `j`, `k` or another key moves the cursor, the list scrolls smoothly so the row stays in the middle of the pane, not at the bottom edge. A new command, **Toggle: keep the cursor in the middle**, turns it on and off, so you can give it a hotkey.

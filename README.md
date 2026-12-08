@@ -124,6 +124,10 @@ Other plugins' pop-up windows, and the pages they make in the main area (a calen
 
 `Escape` in a search box of a plugin page goes to the list. This needs **Vim keys in Settings, pop-ups and plugin pages**.
 
+## Keys in pick lists
+
+In a pick list with a text box (the command palette, the quick switcher, a template's list of choices): `Ctrl+J` moves down and `Ctrl+K` moves up. Plain `j` and `k` type in the box. `Ctrl+N` and `Ctrl+P` also work. They are keys of Obsidian itself.
+
 ## Keys in menus
 
 In any menu, also a right-click menu that opens while you write: `j` / `k` move, `l` opens a sub-menu, `h` goes back, `Enter` uses the item, `Escape` closes it. In a side bar, `Escape` on a menu keeps you in the side bar.
