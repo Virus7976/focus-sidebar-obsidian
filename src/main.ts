@@ -53,6 +53,13 @@ function overlay(el: Element): boolean {
 	return (el as HTMLElement).isShown?.() !== false && !el.closest(".workspace, .workspace-drawer, .status-bar");
 }
 
+/** What kind of list a pane got, in words, for Explain skipped keys. */
+function kindOf(list: List): string {
+	if (list instanceof TreeList) return "list of rows (Obsidian's own)";
+	if (list instanceof StopList) return "buttons and links";
+	return "list of rows";
+}
+
 function overlayOpen(doc: Document, sel: string): boolean {
 	return Array.from(doc.body.querySelectorAll(sel)).some(overlay);
 }
@@ -455,6 +462,16 @@ export default class SidebarJumpPlugin extends Plugin {
 		// Typing in a text box is normal: no note about it.
 		if (typing || el.isContentEditable) return;
 		if (!this.settings.vimKeys) return this.why(e, "Vim keys are off");
+		// A tab Obsidian has not loaded yet has no list. Load it, then mark a row, so the next key works.
+		const lazy = leaf as unknown as { isDeferred?: boolean; loadIfDeferred?(): Promise<void> };
+		if (lazy.isDeferred && lazy.loadIfDeferred) {
+			e.preventDefault();
+			void lazy.loadIfDeferred().then(() => {
+				this.focusInside(leaf);
+				this.markStart(leaf);
+			});
+			return this.trace(e, leaf, "the tab was still loading. It is loaded now: press the key again");
+		}
 		const container = leaf.view.containerEl;
 		const list = this.listFor(leaf);
 		// After a click on the pane's tab, the cursor is on the page, not in the pane. A plugin pane listens
@@ -477,12 +494,25 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (list instanceof StopList && !this.motions.busy() && !e.ctrlKey) {
 			const arrow = PANE_KEYS[e.key];
 			if (arrow && this.native(arrow)) {
-				e.preventDefault();
-				return;
+				// The pane used its arrow key. If that took the cursor out of the pane (an empty Search tab
+				// does), put it back and move between the pane's buttons instead.
+				if (container.contains(activeDocument.activeElement)) {
+					e.preventDefault();
+					return this.trace(e, leaf, "moved with the pane's own arrow keys");
+				}
+				this.focusInside(leaf);
 			}
 		}
-		if (this.motions.key(e, list, this.actionsFor(leaf), container)) e.preventDefault();
-		else this.why(e, `no move for this key here (${list.constructor.name}, ${list.rows().length} rows)`);
+		if (this.motions.key(e, list, this.actionsFor(leaf), container)) {
+			e.preventDefault();
+			this.trace(e, leaf, `moved in its ${kindOf(list)} (${list.rows().length})`);
+		} else this.why(e, `no move for this key here (${kindOf(list)}, ${list.rows().length})`);
+	}
+
+	/** Explain skipped keys: also say what a key did, so a report shows which pane and list got it. */
+	private trace(e: KeyboardEvent, leaf: WorkspaceLeaf, what: string) {
+		if (!this.explainable(e)) return;
+		new Notice(`Sidebar Jump "${e.key}" in ${leaf.getDisplayText()} (${leaf.view.getViewType()}): ${what}`, 4000);
 	}
 
 	/**

@@ -1,5 +1,11 @@
 # What's new
 
+## 1.4.1 (8 Dec 2026)
+
+- A side bar tab that Obsidian had not loaded yet (it loads tabs only when you first open them) now loads on the first key. Before, `j` and `k` could find no list there.
+- In an empty Search tab, `j` no longer takes the cursor out of the pane. It moves to the tab's buttons.
+- **Explain skipped keys** now also says what each key did, and in which pane. This helps to find a bug.
+
 ## 1.4.0 (8 Dec 2026)
 
 **Alt+Shift+H and Alt+Shift+L move left and right, with your note in the middle.**
