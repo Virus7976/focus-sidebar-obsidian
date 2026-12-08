@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.6 (8 Dec 2026)
+
+- `Enter` on a button in a plugin's side pane (such as **Start** in Spaced Writing) clicks it again. Since 1.3.5, the plugin caught its own `Enter` over and over, and nothing happened.
+
 ## 1.4.5 (8 Dec 2026)
 
 - The ring on your row in the file list (and other side lists) no longer disappears while you move. Obsidian shows it only in the active pane, and some plugins make another pane active for a moment. Now the ring stays while you work in the pane, and goes away when you go back to your note.

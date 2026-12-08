@@ -429,6 +429,8 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	private seenKey: KeyboardEvent | null = null;
+	/** True while a key is being sent on to the pane (see native). */
+	private dispatching = false;
 
 	private here: HTMLElement | null = null;
 	private markHere(leaf: WorkspaceLeaf | null) {
@@ -461,8 +463,8 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	private onKey(e: KeyboardEvent) {
-		// Already handled at the window (see watchKey).
-		if (this.seenKey === e) return;
+		// Already handled at the window (see watchKey), or a key this plugin sent on to the pane.
+		if (this.seenKey === e || this.dispatching) return;
 		this.seenKey = e;
 		if (e.isComposing || e.metaKey || e.altKey) return;
 		if (e.ctrlKey && !CTRL_KEYS.includes(e.key)) return;
@@ -743,7 +745,13 @@ export default class SidebarJumpPlugin extends Plugin {
 	 */
 	private native(key: string): boolean {
 		const ev = new KeyboardEvent("keydown", { key, code: key, bubbles: true, cancelable: true });
-		(activeDocument.activeElement ?? activeDocument.body).dispatchEvent(ev);
+		// The key is for the pane, not for this plugin: Enter sent on would come back here again and again.
+		this.dispatching = true;
+		try {
+			(activeDocument.activeElement ?? activeDocument.body).dispatchEvent(ev);
+		} finally {
+			this.dispatching = false;
+		}
 		return ev.defaultPrevented;
 	}
 
@@ -903,7 +911,7 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	/** Keys in the Settings window and in pop-up windows (modals), in any of Obsidian's windows. */
 	private onPageKey(e: KeyboardEvent) {
-		if (e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
+		if (this.dispatching || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
 		if (this.menuKey(e)) return;
 		if (e.ctrlKey && !SETTINGS_CTRL_KEYS.includes(e.key)) return;
 		if (!this.settings.settingsKeys) return;
