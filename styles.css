@@ -32,8 +32,35 @@ body:not(.is-phone) .mod-sidedock .workspace-leaf.mod-active .search-result-file
 	}
 }
 
+/* The tab you switched to: its icon pops once and a line under it fades. */
+.sidebar-jump-tab-flash {
+	animation: sidebar-jump-tab 700ms ease-out;
+}
+
+.sidebar-jump-tab-flash .workspace-tab-header-inner-icon {
+	animation: sidebar-jump-tab-icon 400ms ease-out;
+}
+
+@keyframes sidebar-jump-tab {
+	from {
+		background-color: color-mix(in srgb, var(--sidebar-jump-color, #8a5cf5) 30%, transparent);
+		box-shadow: inset 0 -2px 0 var(--sidebar-jump-color, #8a5cf5);
+	}
+	to {
+		background-color: transparent;
+		box-shadow: inset 0 -2px 0 transparent;
+	}
+}
+
+@keyframes sidebar-jump-tab-icon {
+	40% {
+		transform: scale(1.25);
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
-	.sidebar-jump-flash {
+	.sidebar-jump-flash,
+	.sidebar-jump-tab-flash .workspace-tab-header-inner-icon {
 		animation: none;
 	}
 }

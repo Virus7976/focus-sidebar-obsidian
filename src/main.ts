@@ -67,6 +67,7 @@ const CTRL_KEYS = ["d", "u", "f", "b"];
 const SETTINGS_CTRL_KEYS = [...CTRL_KEYS, "o", "i"];
 const FLASH = "sidebar-jump-flash";
 const FLASH_MS = 700;
+const TAB_FLASH = "sidebar-jump-tab-flash";
 const COLOR_VAR = "--sidebar-jump-color";
 /** Obsidian's own purple, the default accent. */
 const PURPLE = "#8a5cf5";
@@ -156,7 +157,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		clearPicked();
 		activeDocument.body.style.removeProperty(COLOR_VAR);
 		this.setCursor(null);
-		activeDocument.querySelectorAll(`.${FLASH}`).forEach((el) => el.removeClass(FLASH));
+		activeDocument.querySelectorAll(`.${FLASH}, .${TAB_FLASH}`).forEach((el) => el.removeClasses([FLASH, TAB_FLASH]));
 		for (const el of this.madeFocusable) el.removeAttribute("tabindex");
 		this.madeFocusable.clear();
 	}
@@ -289,11 +290,24 @@ export default class SidebarJumpPlugin extends Plugin {
 		void el.offsetWidth;
 		el.addClass(FLASH);
 		window.setTimeout(() => el.removeClass(FLASH), FLASH_MS);
+		// The tab too, so you see which tab you are on now.
+		const tab = (leaf as unknown as { tabHeaderEl?: HTMLElement }).tabHeaderEl;
+		if (tab) {
+			tab.removeClass(TAB_FLASH);
+			void tab.offsetWidth;
+			tab.addClass(TAB_FLASH);
+			window.setTimeout(() => tab.removeClass(TAB_FLASH), FLASH_MS);
+		}
 	}
 
+	/**
+	 * Left and right, with the note in the middle: from the note, Alt+Shift+H goes into the left side bar
+	 * and Alt+Shift+L into the right one. From a side bar, the key toward the note goes back to it.
+	 * The same key again in a side bar also goes back.
+	 */
 	async toggle(side: Side) {
 		const leaf = this.focusedSideLeaf();
-		if (leaf && this.sideOf(leaf) === side) this.goBack();
+		if (leaf && this.sideOf(leaf)) this.goBack();
 		else await this.focusSide(side);
 	}
 

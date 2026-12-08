@@ -1,5 +1,17 @@
 # What's new
 
+## 1.4.0 (8 Dec 2026)
+
+**Alt+Shift+H and Alt+Shift+L move left and right, with your note in the middle.**
+
+- From your note, `Alt+Shift+H` goes into the left side bar and `Alt+Shift+L` into the right one.
+- From the left side bar, `Alt+Shift+L` goes back to your note. From the right side bar, `Alt+Shift+H` goes back. Before, it jumped across to the other side bar.
+- The same key again in a side bar still goes back, as before.
+
+**You see which tab you are on.**
+
+- When you jump in, switch tabs with `H` / `L`, or click a side bar tab, the tab lights up for a moment in your highlight colour. Its icon also pops, unless your computer is set to show less motion.
+
 ## 1.3.6 (8 Dec 2026)
 
 - **Explain skipped keys** no longer shows a note for each letter you type in a text box. Typing there is normal, not a skipped key.

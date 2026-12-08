@@ -11,7 +11,7 @@ Obsidian can open a side bar, but it cannot take you back to where you were. Thi
 1. Install **Sidebar Jump** from **Settings → Community plugins → Browse**, and turn it on.
 2. Go to **Settings → Sidebar Jump → Keys** and click **Use suggested keys**.
 3. In a note, press `Alt + Shift + H`. The open note is marked in the file list.
-4. Move with `j` and `k`. Press `Escape` (or `Alt + Shift + H` again) to go back to your note.
+4. Move with `j` and `k`. Press `Escape` (or `Alt + Shift + L`, back to the right) to go back to your note.
 
 ## Move around with Vim keys
 
@@ -21,7 +21,7 @@ Obsidian can open a side bar, but it cannot take you back to where you were. Thi
 
 ## The right side bar too
 
-`Alt + Shift + L` jumps into the right side bar. In the outline, the heading you are in is marked. Pick another heading and press `Enter` to go there.
+`Alt + Shift + L` jumps into the right side bar. The two keys move left and right, with your note in the middle: from the right side bar, `Alt + Shift + H` goes back to the note. In the outline, the heading you are in is marked. Pick another heading and press `Enter` to go there.
 
 ![Alt+Shift+L jumps into the outline, j moves to another heading, Enter goes to it](https://raw.githubusercontent.com/Virus7976/focus-sidebar-obsidian/main/docs/outline.gif)
 
@@ -43,8 +43,8 @@ It is small (one file, about 70 KB), has no dependencies, and does nothing until
 | --- | --- |
 | Focus left side bar | Remember where you are, open the left side bar if it is closed, and move the keyboard into it. |
 | Focus right side bar | The same, for the right side bar. |
-| Toggle focus: left side bar / back | Into the left side bar, or back to your note if you are in it. |
-| Toggle focus: right side bar / back | The same, for the right side bar. |
+| Toggle focus: left side bar / back | Into the left side bar. From a side bar: back to your note. |
+| Toggle focus: right side bar / back | Into the right side bar. From a side bar: back to your note. |
 | Go back to where I was | Back to the note, cursor, selection and scroll you left. |
 
 The plugin sets no hotkeys by itself. In **Settings → Sidebar Jump → Keys**, **Use suggested keys** gives:
@@ -148,7 +148,7 @@ To open the right-click menu with the keyboard:
 | Vim keys in Settings, pop-ups and plugin pages | On | The keys in Settings, in pop-up windows and in pages that plugins make. |
 | Search boxes take the cursor | Off | Off: when Settings or a tab opens, the cursor goes to the list. On: Obsidian puts it in the search box. |
 | Close the side bar on return | Off | If the side bar was closed before you jumped in, close it again when you go back. |
-| Flash the pane when you jump in | On | A short flash shows which pane has the keyboard, when you jump in and when you click a side bar tab. It fades at once and does not stay. |
+| Flash the pane when you jump in | On | A short flash shows which pane has the keyboard, and its tab lights up, when you jump in, switch tabs or click a side bar tab. It fades at once and does not stay. |
 | Highlight colour | Obsidian purple | The colour of the flash and of the ring on the row you are on: Obsidian purple, your theme's accent colour, or any colour you pick. |
 | Show what's new after an update | On | Open the list of changes once after each update. |
 | Explain skipped keys | Off | When a key in a side bar does nothing, a short note tells you why. For bug reports. |
