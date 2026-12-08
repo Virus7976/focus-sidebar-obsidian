@@ -113,6 +113,10 @@ export class TreeList implements List {
 		// takes the files away while the folder still looks open.
 		if (collapse !== item.collapsed) void item.setCollapsed(collapse, false);
 	}
+	/** True for a row that opens and closes (a folder). */
+	isFolder(row: Element): boolean {
+		return !!this.item(row)?.collapsible;
+	}
 	/** True for a folder whose files show (or should show). */
 	isOpen(row: Element): boolean {
 		const item = this.item(row);

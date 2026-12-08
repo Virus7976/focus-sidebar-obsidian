@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.12 (8 Dec 2026)
+
+- `Enter` on a folder now opens and closes it with no animation too, the same as `h` and `l` in 1.4.11. Before, fast `Enter` presses could leave a folder that looked open but showed no files. `Enter` on a file still opens the file.
+
 ## 1.4.11 (8 Dec 2026)
 
 - A folder in the file list could look open but show no files, after you closed it and opened it again. Obsidian's close animation ended late and took the files away. Now `h` and `l` open and close folders with no animation, so this does not happen. `l` on a folder that is already stuck brings its files back, and `j` no longer goes into files you cannot see.

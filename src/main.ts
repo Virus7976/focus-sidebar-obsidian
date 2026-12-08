@@ -743,7 +743,9 @@ export default class SidebarJumpPlugin extends Plugin {
 			open: () => {
 				const { l, row } = here();
 				if (!row) return false;
-				if (l instanceof StopList) activate(row);
+				// A folder: open or close it with no animation (see TreeList.fold). A click animates.
+				if (l instanceof TreeList && l.isFolder(row)) l.fold(row, null);
+				else if (l instanceof StopList) activate(row);
 				else (row as HTMLElement).click();
 				return true;
 			},
