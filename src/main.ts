@@ -130,7 +130,18 @@ export default class SidebarJumpPlugin extends Plugin {
 				this.motions.reset();
 				if (side) this.lastSideLeaf[side] = leaf;
 				// You switched to a side pane another way (a click on its tab): show it too.
-				if (side) window.setTimeout(() => this.activeLeaf() === leaf && this.flash(leaf), 0);
+				// Ctrl+Tab or a click on the tab leaves the cursor on the page, outside the pane: then a pane
+				// with keys of its own (Notebook Navigator) misses them. Put the cursor in the pane.
+				if (side)
+					window.setTimeout(() => {
+						if (this.activeLeaf() !== leaf) return;
+						const a = activeDocument.activeElement;
+						if (!a || a === activeDocument.body) {
+							this.focusInside(leaf);
+							this.markStart(leaf);
+						}
+						this.flash(leaf);
+					}, 0);
 				// You are back in a note by other means: the saved spot is old now.
 				else if (performance.now() > this.keepSpotUntil) this.spot = null;
 			}),

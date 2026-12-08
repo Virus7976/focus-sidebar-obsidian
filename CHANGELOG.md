@@ -1,5 +1,10 @@
 # What's new
 
+## 1.4.2 (8 Dec 2026)
+
+- After `Ctrl+Tab` (or a click on a tab) in a side bar, the cursor now goes into the pane. Before, it stayed outside: Notebook Navigator then missed `j` and `k`, and only the buttons at the top moved.
+- The Search tab still puts the cursor in its search box, as Obsidian does. Press `Escape` once, then `j` and `k` work.
+
 ## 1.4.1 (8 Dec 2026)
 
 - A side bar tab that Obsidian had not loaded yet (it loads tabs only when you first open them) now loads on the first key. Before, `j` and `k` could find no list there.
