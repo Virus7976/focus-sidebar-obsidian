@@ -3,7 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, View, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
-import { activate, clearPicked, clearRing, isTyping, openMenu, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList } from "./lists";
+import { activate, clearPicked, clearRing, isTyping, openMenu, paneScroller, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 
@@ -745,7 +745,11 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			help: () => new HelpModal(this.app).open(),
-			scroll: (px) => this.scroller(container).scrollBy({ top: px }),
+			scroll: (px) => this.scroller(container).scrollBy({ top: px * 1.5, behavior: "smooth" }),
+			// A plugin's list with text under its rows (Spaced Writing's checks, for example): j and k scroll
+			// the text until the next stop is in view, so you can read to the bottom. Obsidian's own trees move
+			// row by row as always.
+			textFirst: !(this.listFor(leaf) instanceof TreeList),
 		};
 	}
 
@@ -785,7 +789,7 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	/** Panes with no rows (a calendar, a plugin view) scroll instead. */
 	private scroller(container: HTMLElement): HTMLElement {
-		return container.querySelector<HTMLElement>(".view-content") ?? container;
+		return paneScroller(container);
 	}
 
 	/** H and L: the next tab by `by`; gt with a count: tab number `to`. */

@@ -272,7 +272,8 @@ export class Motions {
 			const el = row && list.el(row);
 			if (el) {
 				const at = el.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop;
-				if (top ? at < s.clientHeight : at > s.scrollHeight - s.clientHeight) el.focus({ preventScroll: true });
+				// go(), not focus(): a plugin list (Spaced Writing) shows a drawn cursor, not the focus.
+				if (top ? at < s.clientHeight : at > s.scrollHeight - s.clientHeight) list.go(row);
 			}
 			this.edgeScroll(list, top ? "top" : "bottom");
 			return true;

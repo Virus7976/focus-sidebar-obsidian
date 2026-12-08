@@ -150,7 +150,7 @@ export class RowList implements List {
 		return !!row.querySelector(".collapse-icon");
 	}
 	scroller(): HTMLElement | null {
-		return this.container.querySelector<HTMLElement>(".view-content") ?? this.container;
+		return paneScroller(this.container);
 	}
 	el(row: Element): HTMLElement | null {
 		return row as HTMLElement;
@@ -231,6 +231,16 @@ export function clearRing() {
 
 function scrolls(el: HTMLElement): boolean {
 	return el.scrollHeight > el.clientHeight + 4 && /(auto|scroll)/.test(getComputedStyle(el).overflowY);
+}
+
+/**
+ * The part of a pane that scrolls. Mostly .view-content, but a plugin can scroll a box inside it
+ * (Spaced Writing scrolls .sw-panel-body), and then .view-content never moves.
+ */
+export function paneScroller(container: HTMLElement): HTMLElement {
+	const content = container.querySelector<HTMLElement>(".view-content") ?? container;
+	if (scrolls(content)) return content;
+	return Array.from(content.querySelectorAll<HTMLElement>("*")).find(scrolls) ?? content;
 }
 
 /** On screen. SVG parts have no isShown, so they count by their size. */

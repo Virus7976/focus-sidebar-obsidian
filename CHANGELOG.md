@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.10 (8 Dec 2026)
+
+- In a plugin's side list with text under its rows (such as a check in Spaced Writing), `j` and `k` now scroll the text when the next stop is far away or there is none. So you can read right to the bottom. `G` goes to the very end and `gg` to the top. Obsidian's own lists (files, outline) still move one row at a time.
+
 ## 1.4.9 (8 Dec 2026)
 
 - In a plugin's side list (such as Spaced Writing), the buttons at the top (filter, sort, new) are now stops too. Press `k` on the first row to go up to them, and `Enter` to use one. A menu that opens moves with `j` / `k`, and `Enter` picks.
