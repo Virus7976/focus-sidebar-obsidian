@@ -429,6 +429,15 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	private seenKey: KeyboardEvent | null = null;
+	private capsWarnedAt = -Infinity;
+
+	/** Caps Lock on makes j a J (and h, l switch tabs). Say so, at most once in 10 seconds. */
+	private warnCaps(e: KeyboardEvent) {
+		if (e.ctrlKey || e.key.length !== 1 || !/[a-z]/i.test(e.key) || !e.getModifierState?.("CapsLock")) return;
+		if (performance.now() - this.capsWarnedAt < 10000) return;
+		this.capsWarnedAt = performance.now();
+		new Notice("Caps Lock looks on. The Vim keys read j as J, and h and l switch tabs.", 5000);
+	}
 	/** True while a key is being sent on to the pane (see native). */
 	private dispatching = false;
 
@@ -510,6 +519,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		// Typing in a text box is normal: no note about it.
 		if (typing || el.isContentEditable) return;
 		if (!this.settings.vimKeys) return this.why(e, "Vim keys are off");
+		this.warnCaps(e);
 		// A tab Obsidian has not loaded yet has no list. Load it, then mark a row, so the next key works.
 		const lazy = leaf as unknown as { isDeferred?: boolean; loadIfDeferred?(): Promise<void> };
 		if (lazy.isDeferred && lazy.loadIfDeferred) {
@@ -921,6 +931,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (overlayOpen(doc, ".menu, .suggestion-container")) return;
 		// Escape is left to the window (the wrapped Settings Escape, or the modal closing).
 		if (e.key === "Escape" || isTyping(el) || el.closest("[data-sidebar-jump-ignore]")) return;
+		this.warnCaps(e);
 
 		const setting = (this.app as unknown as { setting?: SettingsModal }).setting;
 		const settingsRoot = setting?.modalEl;

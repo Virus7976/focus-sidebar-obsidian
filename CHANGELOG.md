@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.7 (8 Dec 2026)
+
+- With Caps Lock on, `j` comes as `J`, and `h` / `l` switch tabs. Now a short note says that Caps Lock looks on, at most once in 10 seconds.
+
 ## 1.4.6 (8 Dec 2026)
 
 - `Enter` on a button in a plugin's side pane (such as **Start** in Spaced Writing) clicks it again. Since 1.3.5, the plugin caught its own `Enter` over and over, and nothing happened.
