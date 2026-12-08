@@ -1,7 +1,7 @@
 {
 	"id": "sidebar-jump",
 	"name": "Sidebar Jump",
-	"version": "1.4.7",
+	"version": "1.4.8",
 	"minAppVersion": "1.13.0",
 	"description": "Jump into the left or right side bar with the keyboard, move there with Vim keys, and jump back to the exact place you were writing.",
 	"author": "Virus7976",

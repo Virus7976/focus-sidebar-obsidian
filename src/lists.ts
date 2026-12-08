@@ -108,6 +108,9 @@ export class TreeList implements List {
 }
 
 /** Plain rows with no tree behind them (search results, backlinks): the plugin draws its own ring. */
+/** Controls under an open row that j and k stop on, as well as the rows. */
+const INNER = ["button", "a[href]", "[role='button']", "input[type='checkbox']"];
+
 export class RowList implements List {
 	constructor(
 		private container: HTMLElement,
@@ -116,8 +119,14 @@ export class RowList implements List {
 		private setCursor: (row: HTMLElement) => void,
 	) {}
 	rows(): Element[] {
-		// Folded groups can keep their rows in the page; skip those.
-		return Array.from(this.container.querySelectorAll<HTMLElement>(this.selector)).filter((r) => r.isShown() && !r.closest(".is-collapsed > .tree-item-children"));
+		// The rows, and the buttons a row shows when it opens (such as Right and Wrong under a word):
+		// those are stops too, in page order. Buttons inside a row itself belong to that row.
+		const extra = INNER.map((c) => `.tree-item ${c}`).join(", ");
+		return Array.from(this.container.querySelectorAll<HTMLElement>(`${this.selector}, ${extra}`)).filter((r) => {
+			if (!r.isShown() || r.closest(".is-collapsed > .tree-item-children")) return false;
+			if (r.matches(this.selector)) return true;
+			return !r.parentElement?.closest(this.selector) && !(r as HTMLButtonElement).disabled && !r.closest("[data-sidebar-jump-ignore]");
+		});
 	}
 	current(rows: Element[]): number {
 		const c = this.cursor();

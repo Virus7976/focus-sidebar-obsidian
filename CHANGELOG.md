@@ -1,5 +1,9 @@
 # What's new
 
+## 1.4.8 (8 Dec 2026)
+
+- In a side list where a row opens to show buttons (such as **Right** and **Wrong** under a word in Spaced Writing), `j` and `k` now stop on those buttons too. `Enter` clicks the one you are on. Before, `j` jumped over them to the next row.
+
 ## 1.4.7 (8 Dec 2026)
 
 - With Caps Lock on, `j` comes as `J`, and `h` / `l` switch tabs. Now a short note says that Caps Lock looks on, at most once in 10 seconds.
