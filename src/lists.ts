@@ -259,6 +259,8 @@ const STOP =
 const OWNER = "[data-sidebar-jump-row], .setting-item";
 const RING = "sidebar-jump-stop";
 /** Search and filter boxes are not stops: j would walk into them and start typing. gi and / go there. */
+/** A box with its own keys, such as a grid: one stop for j and k. Its keys inside are its own. */
+const BOX = "[data-sidebar-jump-box]";
 const SEARCH = ".search-input-container, .setting-group-search, input[type='search']";
 const TEXT_INPUT = /^(text|search|email|url|tel|password|number|date|time|datetime-local|month|week)$/;
 
@@ -312,6 +314,15 @@ export class StopList implements List {
 		const seen = new Set<Element>();
 		for (const el of Array.from(this.root.querySelectorAll<HTMLElement>(STOP))) {
 			if (out.length >= MAX_ROWS) break;
+			// A box with its own keys (a grid of emoji) is one stop. Inside it, its own keys work.
+			const box = el.closest<HTMLElement>(BOX);
+			if (box && this.root.contains(box)) {
+				if (!seen.has(box) && shown(box)) {
+					seen.add(box);
+					out.push(box);
+				}
+				continue;
+			}
 			// The close X of a pop-up is skipped: Escape closes it.
 			if (el.closest("[data-sidebar-jump-ignore], .modal-close-button") || (el.hasClass("modal-header-button") && el.querySelector(".lucide-x"))) continue;
 			if (el.closest(SEARCH) && !el.parentElement?.closest(OWNER)) continue;
@@ -352,6 +363,17 @@ export class StopList implements List {
 	}
 	go(row: Element) {
 		const el = row as HTMLElement;
+		// Into a box with its own keys: to its picked item, else its first. The box draws its own focus.
+		if (el.matches(BOX)) {
+			const inner = el.querySelector<HTMLElement>('[aria-selected="true"], .is-selected') ?? el.querySelector<HTMLElement>(STOP);
+			if (inner) {
+				ringEl?.removeClass(RING);
+				ringEl = null;
+				inner.focus();
+				bringIntoView(inner);
+				return;
+			}
+		}
 		if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) {
 			el.setAttribute("tabindex", "-1");
 			this.madeFocusable.add(el);

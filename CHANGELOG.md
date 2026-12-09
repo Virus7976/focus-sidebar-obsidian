@@ -1,5 +1,9 @@
 # What's new
 
+## 1.5.2 (9 Dec 2026)
+
+- A pop-up can now mark a box with its own keys, such as a grid of emoji, with `data-sidebar-jump-box`. `j` and `k` stop on the whole box once, and inside it the box's own keys work. Spaced Writing's emoji picker uses it.
+
 ## 1.5.1 (8 Dec 2026)
 
 - In a pick list with a text box, such as a template's list of choices, the command palette or the quick switcher, `Ctrl+J` now moves down and `Ctrl+K` moves up. Plain `j` and `k` still type in the box.

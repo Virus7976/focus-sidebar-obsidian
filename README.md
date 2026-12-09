@@ -171,6 +171,7 @@ Your plugin does not need to do anything. Settings rows (`.setting-item`), butto
 | `data-sidebar-jump-group` | A row | `{` / `}` stop on it, like a heading. |
 | `data-sidebar-jump-group-box` | A box of rows | Each box is one group for `{` / `}`. |
 | `data-sidebar-jump-ignore` | Any element | The plugin skips it and lets its keys alone. Use it for a canvas, a game or an editor. |
+| `data-sidebar-jump-box` | A box with its own keys, such as a grid | `j` and `k` stop on the whole box once. Going in puts the cursor on its item with `aria-selected="true"`, else its first button. Inside it, the plugin lets its keys alone. |
 
 ## Mobile
 

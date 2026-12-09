@@ -991,7 +991,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		// Pop-up lists (the command palette, link suggestions) and menus keep their own keys.
 		if (overlayOpen(doc, ".menu, .suggestion-container")) return;
 		// Escape is left to the window (the wrapped Settings Escape, or the modal closing).
-		if (e.key === "Escape" || isTyping(el) || el.closest("[data-sidebar-jump-ignore]")) return;
+		if (e.key === "Escape" || isTyping(el) || el.closest("[data-sidebar-jump-ignore], [data-sidebar-jump-box]")) return;
 		this.warnCaps(e);
 
 		const setting = (this.app as unknown as { setting?: SettingsModal }).setting;
