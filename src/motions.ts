@@ -23,19 +23,37 @@ export interface Actions {
 	textFirst?: boolean;
 	/** j/k when the pane has no rows: scroll instead. */
 	scroll?(px: number): void;
+	/** :, as in vim's command line: Obsidian's command palette. */
+	commands?(): void;
+	/** yy: the text to copy for a row (a file's path). Missing: the row's name. */
+	copyText?(row: Element): string | null;
 }
 
 /** gg, zz and the others: the second key must come in this time. */
 const SECOND_KEY_MS = 1500;
 const HINT = "sidebar-jump-hint";
 
-type Pending = "f" | "F" | "t" | "T" | "g" | "z" | null;
+type Pending = "f" | "F" | "t" | "T" | "g" | "z" | "'" | "y" | null;
+
+/** Where a name has a word start: its first letter, and a letter after a space, _ - . / ( or a digit. */
+function wordStarts(name: string, char: string): boolean {
+	const s = name.toLowerCase();
+	for (let i = 0; i < s.length; i++) {
+		if (s[i] !== char) continue;
+		if (i === 0) return true;
+		const before = s[i - 1] ?? "";
+		if (/[\s_\-./()[\]]/.test(before) || (/\d/.test(before) && !/\d/.test(char))) return true;
+	}
+	return false;
+}
 
 export class Motions {
 	private count = "";
 	private pending: Pending = null;
 	private pendingAt = 0;
 	private lastFind: { char: string; dir: 1 | -1; till: boolean } | null = null;
+	/** The row before the last jump (gg, G, f, ;, {, }, M, a page), for '' as in vim. */
+	private lastSpot: { list: unknown; label: string; index: number } | null = null;
 	private hintEl: HTMLElement | null = null;
 	private hintTimer = 0;
 
@@ -63,7 +81,7 @@ export class Motions {
 		const key = e.key;
 		if (key === "Shift" || key === "Control" || key === "Alt" || key === "Meta") return false;
 		this.host = host;
-		if (this.pending && e.timeStamp - this.pendingAt > SECOND_KEY_MS && !"fFtT".includes(this.pending)) this.pending = null;
+		if (this.pending && performance.now() - this.pendingAt > SECOND_KEY_MS && !"fFtT".includes(this.pending)) this.pending = null;
 		const n = this.count ? Math.min(Number(this.count), 9999) : 1;
 		const hasCount = this.count !== "";
 
@@ -77,8 +95,15 @@ export class Motions {
 				const dir: 1 | -1 = pending === "f" || pending === "t" ? 1 : -1;
 				const find = { char: key.toLowerCase(), dir, till: pending === "t" || pending === "T" };
 				this.lastFind = find;
-				this.find(list, find.char, find.dir, find.till, n);
+				return this.jump(list, () => this.find(list, find.char, find.dir, find.till, n));
+			}
+			if (pending === "'") {
+				if (key === "'" || key === "`") return this.back(list);
 				return true;
+			}
+			if (pending === "y") {
+				if (key === "y") return this.copy(list, act);
+				return this.key(e, list, act, host);
 			}
 			if (pending === "g") return this.afterG(key, list, act, n, hasCount) || this.key(e, list, act, host);
 			if (pending === "z") return this.afterZ(key, list) || this.key(e, list, act, host);
@@ -91,8 +116,8 @@ export class Motions {
 		}
 
 		if (e.ctrlKey) {
-			if (key === "d" || key === "u") return this.page(list, key === "d" ? 0.5 : -0.5, n, act);
-			if (key === "f" || key === "b") return this.page(list, key === "f" ? 1 : -1, n, act);
+			if (key === "d" || key === "u") return this.jump(list, () => this.page(list, key === "d" ? 0.5 : -0.5, n, act));
+			if (key === "f" || key === "b") return this.jump(list, () => this.page(list, key === "f" ? 1 : -1, n, act));
 			return false;
 		}
 
@@ -110,7 +135,7 @@ export class Motions {
 			case "k":
 				return this.step(list, -n, act);
 			case "G":
-				return this.goIndex(list, hasCount ? n - 1 : Infinity, hasCount ? undefined : act);
+				return this.jump(list, () => this.goIndex(list, hasCount ? n - 1 : Infinity, hasCount ? undefined : act));
 			case "f":
 			case "F":
 			case "t":
@@ -119,16 +144,27 @@ export class Motions {
 			case ";":
 			case ",": {
 				const f = this.lastFind;
-				if (!f) return true;
-				this.find(list, f.char, key === ";" ? f.dir : (-f.dir as 1 | -1), f.till, n);
-				return true;
+				if (!f) {
+					this.flashHint("No f yet: press f and a letter first");
+					return true;
+				}
+				return this.jump(list, () => this.find(list, f.char, key === ";" ? f.dir : (-f.dir as 1 | -1), f.till, n));
 			}
 			case "}":
-				return this.group(list, 1, n);
+				return this.jump(list, () => this.group(list, 1, n));
 			case "{":
-				return this.group(list, -1, n);
+				return this.jump(list, () => this.group(list, -1, n));
 			case "M":
-				return this.middle(list);
+				return this.jump(list, () => this.middle(list));
+			case "'":
+			case "`":
+				return this.wait("'", "'  then ' to jump back");
+			case "y":
+				return this.wait("y", "y  then y to copy the name");
+			case ":":
+				if (!act.commands) return false;
+				act.commands();
+				return true;
 			case "g":
 				return this.wait("g", "g  then g, i, t or T");
 			case "z":
@@ -178,8 +214,53 @@ export class Motions {
 		return true;
 	}
 
+	/** Remember the row you are on, then make the jump. '' comes back here. */
+	private jump(list: List, move: () => boolean | void): boolean {
+		const rows = list.rows();
+		const at = list.current(rows);
+		const row = rows[at];
+		const spot = row ? { list: list.constructor, label: list.label(row), index: at } : null;
+		move();
+		const after = list.rows();
+		const moved = after[list.current(after)];
+		if (spot && moved !== row) this.lastSpot = spot;
+		return true;
+	}
+
+	/** '' or ``: back to the row before the last jump. Again: forward again, as in vim. */
+	private back(list: List): boolean {
+		const spot = this.lastSpot;
+		if (!spot || spot.list !== list.constructor) {
+			this.flashHint("No jump to go back to");
+			return true;
+		}
+		const rows = list.rows();
+		// The same name nearest the old place; else the old place.
+		let best = -1;
+		rows.forEach((r, i) => {
+			if (list.label(r) === spot.label && (best < 0 || Math.abs(i - spot.index) < Math.abs(best - spot.index))) best = i;
+		});
+		const row = rows[best >= 0 ? best : Math.min(spot.index, rows.length - 1)];
+		if (!row) return true;
+		return this.jump(list, () => list.go(row));
+	}
+
+	/** yy: copy the row's path (a file) or name, as Vimium copies the address. */
+	private copy(list: List, act: Actions): boolean {
+		const rows = list.rows();
+		const row = rows[list.current(rows)];
+		if (!row) return true;
+		const text = act.copyText?.(row) ?? list.label(row);
+		if (!text) return true;
+		void navigator.clipboard.writeText(text).then(
+			() => this.flashHint(`Copied: ${text.length > 40 ? text.slice(0, 40) + "…" : text}`),
+			() => this.flashHint("Could not copy"),
+		);
+		return true;
+	}
+
 	private afterG(key: string, list: List, act: Actions, n: number, hasCount: boolean): boolean {
-		if (key === "g") return this.goIndex(list, hasCount ? n - 1 : 0, hasCount ? undefined : act);
+		if (key === "g") return this.jump(list, () => this.goIndex(list, hasCount ? n - 1 : 0, hasCount ? undefined : act));
 		// gi: the search box of this window, as in vim's "go to insert".
 		if (key === "i") return act.searchHere?.() ?? act.search?.() ?? false;
 		if ((key === "t" || key === "T") && act.tab) {
@@ -289,7 +370,8 @@ export class Motions {
 	}
 
 	/**
-	 * f, F, t, T: the next row whose name starts with the letter. At the end it wraps to the top
+	 * f, F, t, T: the next row with a word that starts with the letter: the name's first letter, or a letter
+	 * after a space, _, -, a dot or a date ("2026-12-08_school" has s). At the end it wraps to the top
 	 * (F: from the top to the bottom), like typing a letter in a file manager. t and T stop one row short.
 	 */
 	private find(list: List, char: string, dir: 1 | -1, till: boolean, n: number) {
@@ -298,7 +380,7 @@ export class Motions {
 		if (!len) return;
 		const matches = (i: number) => {
 			const row = rows[i];
-			return !!row && list.label(row).toLowerCase().startsWith(char);
+			return !!row && wordStarts(list.label(row), char);
 		};
 		let at = list.current(rows);
 		if (at < 0) at = dir > 0 ? -1 : len;
@@ -319,7 +401,7 @@ export class Motions {
 			from = found;
 		}
 		if (target < 0) {
-			this.flashHint(`No row starts with "${char}"`);
+			this.flashHint(`No name has a word that starts with "${char}"`);
 			return;
 		}
 		const dest = till ? (((target - dir) % len) + len) % len : target;

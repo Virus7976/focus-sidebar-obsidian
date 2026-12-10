@@ -76,7 +76,7 @@ export class TreeList implements List {
 				out.push(item.selfEl);
 				this.byEl.set(item.selfEl, item);
 				// Not into a folded folder, nor one whose files are not drawn (see fold).
-				if (!(item.collapsible && item.collapsed) && item.childrenEl?.isConnected !== false) walk(item.vChildren?.children);
+				if (!(item.collapsible && item.collapsed) && !filesGone(item)) walk(item.vChildren?.children);
 			}
 		};
 		walk(this.tree.root?.vChildren?.children);
@@ -119,7 +119,7 @@ export class TreeList implements List {
 		if (!item?.collapsible || !item.setCollapsed) return;
 		// A folder Obsidian marks open but whose files are gone: its close animation ended late and took
 		// them away. Close it and open it again, so the files come back.
-		if (open !== false && !item.collapsed && item.childrenEl && !item.childrenEl.isConnected) {
+		if (open !== false && !item.collapsed && filesGone(item)) {
 			void item.setCollapsed(true, false);
 			void item.setCollapsed(false, false);
 			return;
@@ -141,7 +141,7 @@ export class TreeList implements List {
 	/** True when the folder is marked open, but its files are not drawn. */
 	isBroken(row: Element): boolean {
 		const item = this.item(row);
-		return !!item?.collapsible && !item.collapsed && !!item.childrenEl && !item.childrenEl.isConnected;
+		return !!item?.collapsible && !item.collapsed && filesGone(item);
 	}
 	foldAll(open: boolean) {
 		this.tree.setCollapseAll?.(!open);
@@ -300,6 +300,14 @@ export function isTyping(el: Element): boolean {
 	if (el.tagName === "TEXTAREA") return true;
 	if (el.tagName === "INPUT") return TEXT_INPUT.test((el as HTMLInputElement).type || "text");
 	return (el as HTMLElement).isContentEditable;
+}
+
+/**
+ * An open folder whose files are not drawn (a late close animation took them away, see TreeList.fold).
+ * A folder far off screen is not drawn at all (the list draws only rows near the view): that is not it.
+ */
+function filesGone(item: TreeItem): boolean {
+	return !!item.childrenEl && !!item.selfEl?.isConnected && !item.childrenEl.isConnected;
 }
 
 export class StopList implements List {

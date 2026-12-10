@@ -1,5 +1,11 @@
 # What's new
 
+## 1.5.4 (9 Dec 2026)
+
+- `f` + a letter now also finds a word inside a name, as Vim finds a letter inside a line. A word starts after a space, `_`, `-`, a dot or a date. So `f s` finds `2026-12-08_school_heart`, and `;` goes on to the next one.
+- New keys from Vim and Vimium: `''` goes back to the row before the last jump (press it again to go forward), `yy` copies the row's path or name, and `:` opens the command palette.
+- Fixed: far down a long file list, the files of an open folder at the top were skipped by `j`, `k`, `f` and `gg`. The file list draws only the rows near the screen, and the plugin took a folder that was not drawn for a closed one.
+
 ## 1.5.3 (9 Dec 2026)
 
 - In a pick list with a text box, such as the command palette, the quick switcher or a plugin's list of choices, `Escape` now leaves the text box. Then `j` and `k` move, `gg` and `G` go to the top and the end, and `Enter` picks. `i` or `/` goes back to the box. The next `Escape` closes the list.

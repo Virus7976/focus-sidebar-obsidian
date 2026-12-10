@@ -68,10 +68,13 @@ Press `?` in a side bar to see every key.
 | `l` | Unfold the row. On a note, open it |
 | `Enter`, `o` or `Space` | Open the row (a note, a heading, a search match) |
 | `gg` / `G` | First / last row. `5G` goes to row 5 |
-| `f` + a letter | The next row whose name starts with that letter. It wraps around at the end |
+| `f` + a letter | The next row with a word that starts with that letter: the first letter of the name, or a letter after a space, `_`, `-`, a dot or a date. So `f s` finds `2026-12-08_school_heart`. It wraps around at the end |
 | `F` + a letter | The same, going up |
 | `t` / `T` + a letter | The row just before that one |
-| `;` / `,` | Do the last `f` again, forward / back |
+| `;` / `,` | Do the last `f`, `F`, `t` or `T` again: `;` the same way, `,` the other way |
+| `''` | Back to the row before the last jump (`gg`, `G`, `f`, `;`, `{`, `}`, `M`, a page). Press it again to go forward again |
+| `yy` | Copy the row: a file's path, else its name |
+| `:` | The command palette |
 | `}` / `{` | Next / previous folder, open or closed. In the outline: a heading with sub-headings |
 | `-` | Up to the folder the row is in |
 | `m`, `Shift+F10` or the Menu key | The right-click menu of the row |
@@ -87,7 +90,7 @@ Press `?` in a side bar to see every key.
 | `q` or `Escape` | Back to your note |
 | `?` | All the keys |
 
-Keys that need a second key (`f`, `t`, `g`, `z`) and counts (`5`) show a small hint at the bottom of the pane, so you see what the plugin waits for. `Escape` cancels a half-typed key first and does nothing else.
+Keys that need a second key (`f`, `t`, `g`, `z`, `'`, `y`) and counts (`5`) show a small hint at the bottom of the pane, so you see what the plugin waits for. `Escape` cancels a half-typed key first and does nothing else.
 
 `Ctrl+d`, `Ctrl+u`, `Ctrl+f` and `Ctrl+b` are note hotkeys in Obsidian (delete paragraph, bold, find). The plugin takes them only while a side bar pane is active, and only when Vim keys are on. In a note they do what they always did.
 
@@ -112,7 +115,8 @@ Obsidian's Settings already move with `j`, `k`, `h`, `l`, `gg`, `G`, `Enter` and
 - `H` / `L` open the tab above / below, from anywhere in Settings, and take you to its first setting;
 - `Ctrl+o` goes back to the tab you were on before, like Back in a browser. `Ctrl+i` goes forward again;
 - `gi` goes to the search box of the tab you are in (such as **Search installed plugins**). A tab with no search box: the top one. `/` always goes to the top search box;
-- `f` / `F` / `t` / `T` + a letter, `;` and `,`: jump to a tab or a setting by its first letter;
+- `f` / `F` / `t` / `T` + a letter, `;` and `,`: jump to a tab or a setting by a word in its name;
+- `''`: back to where you were before the last jump;
 - `}` / `{`: the next / previous group of tabs or settings (Options, Core plugins, Community plugins);
 - counts such as `3j`, `M`, `Ctrl+d` / `Ctrl+u`, `Ctrl+f` / `Ctrl+b`, `zz` / `zt` / `zb`.
 

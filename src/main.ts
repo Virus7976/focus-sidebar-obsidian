@@ -742,6 +742,13 @@ export default class SidebarJumpPlugin extends Plugin {
 			return { l, row: rows[l.current(rows)] };
 		};
 		return {
+			commands: () => {
+				(this.app as unknown as { commands?: { executeCommandById?(id: string): boolean } }).commands?.executeCommandById?.("command-palette:open");
+			},
+			copyText: (row) => {
+				const el = list().el(row);
+				return el?.closest("[data-path]")?.getAttribute("data-path") ?? el?.querySelector("[data-path]")?.getAttribute("data-path") ?? null;
+			},
 			menu: () => {
 				const { l, row } = here();
 				if (row) return openMenu(l.el(row) ?? undefined);
