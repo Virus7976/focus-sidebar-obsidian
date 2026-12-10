@@ -26,6 +26,8 @@ const KEYS: [string, string][] = [
 	["r", "Rename (file list)"],
 	["q  Escape", "Back to your note. Escape first cancels a half-typed key, like f or g."],
 	["?", "This list"],
+	["In a grid: h j k l", "Left, down, up, right, as you see it"],
+	["In a plugin page: H  L  q", "Previous tab, next tab, back (where the plugin has them)"],
 	["Settings: H  L", "The tab above, below"],
 	["Settings: Ctrl+o  Ctrl+i", "Back to the tab you were on before, forward again"],
 	["Settings: l  h", "The next, previous button on a row (options, hotkeys, on/off). Enter uses it."],

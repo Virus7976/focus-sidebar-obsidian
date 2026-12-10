@@ -173,6 +173,10 @@ Your plugin does not need to do anything. Settings rows (`.setting-item`), butto
 | Attribute | Put it on | What it does |
 | --- | --- | --- |
 | `data-sidebar-jump` | A box in your view | The Vim keys work only in that box. |
+| `data-sidebar-jump-grid` | A grid or a strip of rows | `h` `j` `k` `l` move left, down, up and right, as it looks on screen. |
+| `data-sidebar-jump-tab` | Each tab button | `H` / `L` click the previous or next tab. Mark the current one with `aria-current`. |
+| `data-sidebar-jump-back` | A back button | `q` clicks it. |
+| `data-sidebar-jump-step` | A row of equal choices, with `data-sidebar-jump-row` | `Enter` goes to the first choice and picks nothing. `l` / `h` move, the next `Enter` picks. |
 | `data-sidebar-jump-row` | One row | `j` / `k` stop on the row as one item. Buttons inside it are not stops of their own. `Enter` uses its first control, or clicks the row. |
 | `data-sidebar-jump-label="Name"` | A row | The name `f` + a letter looks at. |
 | `data-sidebar-jump-group` | A row | `{` / `}` stop on it, like a heading. |

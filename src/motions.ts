@@ -4,6 +4,8 @@ import type { List } from "./lists";
 
 /** What the place the keys work in can do, besides moving. Missing ones are skipped. */
 export interface Actions {
+	/** j and k where the rows are not one under another (a grid). `by` counts rows down. True if done. */
+	vertical?(by: number): boolean;
 	/** h, l, Enter: the pane's own behaviour first. Return true if done. */
 	left?(): boolean;
 	right?(): boolean;
@@ -131,9 +133,9 @@ export class Motions {
 
 		switch (key) {
 			case "j":
-				return this.step(list, n, act);
+				return act.vertical?.(n) || this.step(list, n, act);
 			case "k":
-				return this.step(list, -n, act);
+				return act.vertical?.(-n) || this.step(list, -n, act);
 			case "G":
 				return this.jump(list, () => this.goIndex(list, hasCount ? n - 1 : Infinity, hasCount ? undefined : act));
 			case "f":

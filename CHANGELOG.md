@@ -1,5 +1,11 @@
 # What's new
 
+## 1.6.0 (10 Dec 2026)
+
+- In a grid, such as a wall of movie posters, `h` `j` `k` `l` now move left, down, up and right, as you see it.
+- In a plugin page with tabs, `H` and `L` switch tabs. Where there is a back button, `q` presses it.
+- Reel 0.9.71 uses all of this. Other plugins can too: see **For plugin authors** in the README.
+
 ## 1.5.5 (10 Dec 2026)
 
 - In a pick list with a text box, such as the command palette, `Tab` now leaves the text box, as `Escape` does. Then `j` and `k` move. In the quick switcher, `Tab` still fills in a name first.

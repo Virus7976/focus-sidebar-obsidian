@@ -3,6 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, View, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
+import { pageActions } from "./page";
 import { activate, bringIntoView, clearPicked, clearRing, isTyping, openMenu, paneScroller, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
@@ -699,14 +700,7 @@ export default class SidebarJumpPlugin extends Plugin {
 			// Nothing to stop on (only text, such as What's new): j and k scroll it, smoothly.
 			scroll: (px) => list.scroller()?.scrollBy({ top: px * 1.5, behavior: "smooth" }),
 			textFirst: true,
-			left: () => {
-				const rows = list.rows();
-				return stepInRow(rows[list.current(rows)], -1, this.madeFocusable);
-			},
-			right: () => {
-				const rows = list.rows();
-				return stepInRow(rows[list.current(rows)], 1, this.madeFocusable);
-			},
+			...pageActions(list, box, this.madeFocusable),
 			menu: () => {
 				const rows = list.rows();
 				return openMenu(rows[list.current(rows)]);
@@ -1077,14 +1071,7 @@ export default class SidebarJumpPlugin extends Plugin {
 			// Nothing to stop on (only text, such as What's new): j and k scroll it, smoothly.
 			scroll: (px) => list.scroller()?.scrollBy({ top: px * 1.5, behavior: "smooth" }),
 			textFirst: true,
-			left: () => {
-				const rows = list.rows();
-				return stepInRow(rows[list.current(rows)], -1, this.madeFocusable);
-			},
-			right: () => {
-				const rows = list.rows();
-				return stepInRow(rows[list.current(rows)], 1, this.madeFocusable);
-			},
+			...pageActions(list, topModal, this.madeFocusable),
 			menu: () => {
 				const rows = list.rows();
 				return openMenu(rows[list.current(rows)]);

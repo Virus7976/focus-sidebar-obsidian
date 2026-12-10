@@ -510,6 +510,13 @@ export function activate(stop: Element) {
 			if (picked.matches(SWITCH) && picked.isConnected) picked.focus({ preventScroll: true });
 			return;
 		}
+		// A row of equal choices, such as five stars: Enter goes in, and picks nothing yet.
+		if (el.hasAttribute("data-sidebar-jump-step")) {
+			const first = rowControls(el)[0];
+			first?.focus({ preventScroll: true });
+			pick(first ?? null);
+			return;
+		}
 		// Rows that open a page, and Obsidian's own extra buttons, are clicked as a whole.
 		if (el.hasClass("mod-navigable") || el.hasClass("extra-setting-button")) return el.click();
 		const controls = rowControls(el);
