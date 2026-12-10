@@ -96,7 +96,7 @@ Keys that need a second key (`f`, `t`, `g`, `z`, `'`, `y`) and counts (`5`) show
 
 The file list, search results, bookmarks, tags and outline already have arrow keys in Obsidian. The Vim keys use the same focus ring, in your highlight colour. In panes with no arrow keys (such as backlinks), the plugin draws the same kind of ring itself. In a pane with no rows at all, `j` and `k` scroll.
 
-In a pane with no rows but with buttons and boxes, `j` and `k` move between them. A plugin pane with arrow keys of its own (such as Notebook Navigator) gets `j`, `k`, `h`, `l`, `gg`, `G` and `Enter` through its own arrow keys.
+In a pane with no rows but with buttons and boxes, `j` and `k` move between them. A row with buttons on it, such as a card in Clips, is one stop: `j` and `k` move from row to row, and `l` and `h` move right and left along its buttons. `Enter` uses the button you are on. A plugin pane with arrow keys of its own (such as Notebook Navigator) gets `j`, `k`, `h`, `l`, `gg`, `G` and `Enter` through its own arrow keys.
 
 The keys never fire while you type in a text box, a note editor, a menu or a pop-up list.
 

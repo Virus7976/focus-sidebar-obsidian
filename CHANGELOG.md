@@ -1,5 +1,9 @@
 # What's new
 
+## 1.6.1 (10 Dec 2026)
+
+- In a side bar list of cards with buttons on them, such as Clips: `j` and `k` move from card to card, and `l` and `h` move right and left along the buttons of a card. `Enter` uses the button you are on.
+
 ## 1.6.0 (10 Dec 2026)
 
 - In a grid, such as a wall of movie posters, `h` `j` `k` `l` now move left, down, up and right, as you see it.

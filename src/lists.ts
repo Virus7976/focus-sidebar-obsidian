@@ -501,6 +501,12 @@ export function stepInRow(row: Element | undefined, by: 1 | -1, madeFocusable: S
 
 export function activate(stop: Element) {
 	const el = stop as HTMLElement;
+	// A button on a plain row (a card), picked with l: use that one, not the row.
+	if (!el.matches(OWNER)) {
+		const a = el.doc.activeElement as HTMLElement | null;
+		const picked = a && a !== el && el.contains(a) ? rowControls(el).find((c) => c === a || c.contains(a)) : undefined;
+		if (picked) return use(picked);
+	}
 	if (el.matches(OWNER)) {
 		// A button picked with l: use that one.
 		const a = el.doc.activeElement as HTMLElement | null;

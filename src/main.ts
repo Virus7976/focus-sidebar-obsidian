@@ -4,7 +4,7 @@ import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notic
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
 import { pageActions } from "./page";
-import { activate, bringIntoView, clearPicked, clearRing, isTyping, openMenu, paneScroller, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
+import { activate, bringIntoView, clearPicked, clearRing, isTyping, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 
@@ -774,6 +774,8 @@ export default class SidebarJumpPlugin extends Plugin {
 					t.l.fold(t.row, false);
 					return true;
 				}
+				// A row of a plugin's list with buttons on it (a card with Copy, Star, More): h moves left along them.
+				if (t.l instanceof StopList && t.row && stepInRow(t.row, -1, this.madeFocusable)) return true;
 				if (this.native("ArrowLeft")) return true;
 				const { l, row } = here();
 				if (!row) return true;
@@ -789,6 +791,11 @@ export default class SidebarJumpPlugin extends Plugin {
 				const t = here();
 				if (t.l instanceof TreeList && t.row && (t.l.isBroken(t.row) || (t.l.isGroup(t.row) && !t.l.isOpen(t.row)))) {
 					t.l.fold(t.row, true);
+					return true;
+				}
+				// The same row: l moves right along its buttons.
+				if (t.l instanceof StopList && t.row && rowControls(t.row).length > 1) {
+					stepInRow(t.row, 1, this.madeFocusable);
 					return true;
 				}
 				if (this.native("ArrowRight")) return true;
