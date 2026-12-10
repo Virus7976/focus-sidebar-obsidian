@@ -133,7 +133,7 @@ Other plugins' pop-up windows, and the pages they make in the main area (a calen
 In a pick list with a text box (the command palette, the quick switcher, a plugin's list of choices):
 
 - While you type: `Ctrl+J` moves down and `Ctrl+K` moves up. `Ctrl+N` and `Ctrl+P` also work. They are keys of Obsidian itself.
-- `Escape` leaves the text box. Then `j` / `k` move, `gg` / `G` go to the top and the end, `Ctrl+D` / `Ctrl+U` move half a page, and `Enter` picks. `i`, `a` or `/` goes back to the text box. The next `Escape` closes the list.
+- `Escape` or `Tab` leaves the text box. Then `j` / `k` move, `gg` / `G` go to the top and the end, `Ctrl+D` / `Ctrl+U` move half a page, and `Enter` picks. `i`, `a` or `/` goes back to the text box. The next `Escape` closes the list.
 
 ## Keys in menus
 

@@ -435,7 +435,7 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	/**
 	 * A pick list closes on Escape before this plugin sees the key. Wrap that Escape: in the text box it
-	 * leaves the box, so j and k can move (promptKey). The next Escape closes the list, as before.
+	 * leaves the box, so j and k can move (promptKey). The next Escape closes the list, as before. Tab too.
 	 */
 	private wrapPromptEscape(container: HTMLElement) {
 		const input = container.querySelector<HTMLInputElement>(".prompt input.prompt-input");
@@ -453,6 +453,22 @@ export default class SidebarJumpPlugin extends Plugin {
 				return false;
 			}
 			return close.call(scope, evt, ctx);
+		};
+		// Tab also leaves the box, as on a web page. The list's own Tab runs first (the quick switcher
+		// fills in a name with it): only when that changed nothing does the cursor leave the box.
+		const tab = scope?.keys?.find((k) => k.key === "Tab" && !k.modifiers);
+		if (!tab?.func || wrapped.has(tab)) return;
+		wrapped.add(tab);
+		const fill = tab.func;
+		tab.func = (evt: KeyboardEvent, ctx: unknown) => {
+			const before = input.value;
+			const result = fill.call(scope, evt, ctx);
+			if (this.settings.settingsKeys && input.isConnected && input.doc.activeElement === input && input.value === before) {
+				this.promptG = false;
+				input.blur();
+				return false;
+			}
+			return result;
 		};
 	}
 
@@ -1105,7 +1121,7 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	/**
 	 * A pick list in a pop-up (the command palette, the quick switcher, a plugin's list of choices) has a
-	 * text box. Escape leaves the box. Then j and k move, gg and G go to the top and the end, Ctrl+d and
+	 * text box. Escape or Tab leaves the box. Then j and k move, gg and G go to the top and the end, Ctrl+d and
 	 * Ctrl+u move half a page, and Enter picks. i, a or / goes back to the box. The next Escape closes it.
 	 */
 	private promptKey(e: KeyboardEvent): boolean {

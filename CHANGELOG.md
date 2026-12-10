@@ -1,5 +1,9 @@
 # What's new
 
+## 1.5.5 (10 Dec 2026)
+
+- In a pick list with a text box, such as the command palette, `Tab` now leaves the text box, as `Escape` does. Then `j` and `k` move. In the quick switcher, `Tab` still fills in a name first.
+
 ## 1.5.4 (9 Dec 2026)
 
 - `f` + a letter now also finds a word inside a name, as Vim finds a letter inside a line. A word starts after a space, `_`, `-`, a dot or a date. So `f s` finds `2026-12-08_school_heart`, and `;` goes on to the next one.
