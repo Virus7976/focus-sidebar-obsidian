@@ -60,6 +60,9 @@ function kindOf(list: List): string {
 	return "list of rows";
 }
 
+/** Escape handlers of pick lists already wrapped (see wrapPromptEscape). */
+const wrapped = new WeakSet<object>();
+
 function overlayOpen(doc: Document, sel: string): boolean {
 	return Array.from(doc.body.querySelectorAll(sel)).some(overlay);
 }
@@ -418,6 +421,9 @@ export default class SidebarJumpPlugin extends Plugin {
 	private watchOverlays() {
 		const observer = new MutationObserver((records) => {
 			for (const r of records) {
+				for (const node of Array.from(r.addedNodes)) {
+					if (node.nodeType === 1 && (node as Element).matches(".modal-container")) this.wrapPromptEscape(node as HTMLElement);
+				}
 				for (const node of Array.from(r.removedNodes)) {
 					if (node.nodeType === 1 && (node as Element).matches(OVERLAY)) this.overlayClosedAt = performance.now();
 				}
@@ -425,6 +431,29 @@ export default class SidebarJumpPlugin extends Plugin {
 		});
 		observer.observe(activeDocument.body, { childList: true });
 		this.register(() => observer.disconnect());
+	}
+
+	/**
+	 * A pick list closes on Escape before this plugin sees the key. Wrap that Escape: in the text box it
+	 * leaves the box, so j and k can move (promptKey). The next Escape closes the list, as before.
+	 */
+	private wrapPromptEscape(container: HTMLElement) {
+		const input = container.querySelector<HTMLInputElement>(".prompt input.prompt-input");
+		if (!input) return;
+		const keymap = (this.app as unknown as { keymap?: { windowScopes?: WeakMap<Window, { scope?: { keys?: { key: string | null; modifiers?: string | null; func?: (evt: KeyboardEvent, ctx: unknown) => unknown }[] } }> } }).keymap;
+		const scope = keymap?.windowScopes?.get(container.win)?.scope;
+		const esc = scope?.keys?.find((k) => k.key === "Escape" && !k.modifiers);
+		if (!esc?.func || wrapped.has(esc)) return;
+		wrapped.add(esc);
+		const close = esc.func;
+		esc.func = (evt: KeyboardEvent, ctx: unknown) => {
+			if (this.settings.settingsKeys && input.isConnected && input.doc.activeElement === input) {
+				this.promptG = false;
+				input.blur();
+				return false;
+			}
+			return close.call(scope, evt, ctx);
+		};
 	}
 
 	/** A key the Vim keys may want, for Explain skipped keys. */
@@ -984,6 +1013,11 @@ export default class SidebarJumpPlugin extends Plugin {
 	private onPageKey(e: KeyboardEvent) {
 		if (this.dispatching || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
 		if (this.menuKey(e) || this.suggestKey(e)) return;
+		if (this.promptKey(e)) {
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			return;
+		}
 		if (e.ctrlKey && !SETTINGS_CTRL_KEYS.includes(e.key)) return;
 		if (!this.settings.settingsKeys) return;
 		const el = e.target as HTMLElement;
@@ -1061,6 +1095,45 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (!arrow || !overlayOpen((e.target as HTMLElement).doc, ".suggestion-container, .prompt")) return false;
 		return this.scopeArrow(e, arrow);
 	}
+
+	/**
+	 * A pick list in a pop-up (the command palette, the quick switcher, a plugin's list of choices) has a
+	 * text box. Escape leaves the box. Then j and k move, gg and G go to the top and the end, Ctrl+d and
+	 * Ctrl+u move half a page, and Enter picks. i, a or / goes back to the box. The next Escape closes it.
+	 */
+	private promptKey(e: KeyboardEvent): boolean {
+		if (!this.settings.settingsKeys || e.shiftKey && e.key !== "G") return false;
+		const el = e.target as HTMLElement;
+		const doc = el.doc;
+		const prompts = Array.from(doc.body.querySelectorAll<HTMLElement>(".prompt")).filter(overlay);
+		const prompt = prompts[prompts.length - 1];
+		const input = prompt?.querySelector<HTMLInputElement>("input.prompt-input");
+		if (!prompt || !input) return false;
+		// In the box, keys type. Escape out of it is in wrapPromptEscape.
+		if (el === input) return false;
+		// Focus left the box: on the page, or on the list itself.
+		if (el !== doc.body && !prompt.contains(el)) return false;
+		if (isTyping(el)) return false;
+		const k = e.ctrlKey ? "ctrl+" + e.key : e.key;
+		if (k === "g") {
+			if (!this.promptG) {
+				this.promptG = true;
+				return true;
+			}
+			this.promptG = false;
+			return this.scopeArrow(e, "Home");
+		}
+		this.promptG = false;
+		if (k === "i" || k === "a" || k === "/") {
+			input.focus();
+			return true;
+		}
+		const to = ({ j: "ArrowDown", k: "ArrowUp", G: "End", "ctrl+d": "PageDown", "ctrl+u": "PageUp" } as Record<string, string>)[k];
+		if (!to) return false;
+		this.scopeArrow(e, to);
+		return true;
+	}
+	private promptG = false;
 
 	/** Run the arrow-key handler of the top key scope (the open menu or pick list). */
 	private scopeArrow(e: KeyboardEvent, arrow: string): boolean {

@@ -1,5 +1,9 @@
 # What's new
 
+## 1.5.3 (9 Dec 2026)
+
+- In a pick list with a text box, such as the command palette, the quick switcher or a plugin's list of choices, `Escape` now leaves the text box. Then `j` and `k` move, `gg` and `G` go to the top and the end, and `Enter` picks. `i` or `/` goes back to the box. The next `Escape` closes the list.
+
 ## 1.5.2 (9 Dec 2026)
 
 - A pop-up can now mark a box with its own keys, such as a grid of emoji, with `data-sidebar-jump-box`. `j` and `k` stop on the whole box once, and inside it the box's own keys work. Spaced Writing's emoji picker uses it.
