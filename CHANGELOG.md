@@ -1,5 +1,9 @@
 # What's new
 
+## 1.6.3 (10 Dec 2026)
+
+- In a plugin list built like Obsidian's Search (groups with matches under them, such as Clips), `l` and `h` move along the buttons of a match, and `Enter` uses the button you are on. `h` on the match itself goes up to its group, as before.
+
 ## 1.6.2 (10 Dec 2026)
 
 - In a plugin's side bar pane, `j` and `k` skip the row of icon buttons at the top, as they do in the file list. They move only through the list.

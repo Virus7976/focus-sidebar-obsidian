@@ -775,7 +775,7 @@ export default class SidebarJumpPlugin extends Plugin {
 					return true;
 				}
 				// A row of a plugin's list with buttons on it (a card with Copy, Star, More): h moves left along them.
-				if (t.l instanceof StopList && t.row && stepInRow(t.row, -1, this.madeFocusable)) return true;
+				if (!(t.l instanceof TreeList) && t.row && stepInRow(t.l.el(t.row) ?? t.row, -1, this.madeFocusable)) return true;
 				if (this.native("ArrowLeft")) return true;
 				const { l, row } = here();
 				if (!row) return true;
@@ -794,8 +794,9 @@ export default class SidebarJumpPlugin extends Plugin {
 					return true;
 				}
 				// The same row: l moves right along its buttons.
-				if (t.l instanceof StopList && t.row && rowControls(t.row).length > 1) {
-					stepInRow(t.row, 1, this.madeFocusable);
+				const own = !(t.l instanceof TreeList) && t.row ? (t.l.el(t.row) ?? t.row) : null;
+				if (own && rowControls(own).length > 1) {
+					stepInRow(own, 1, this.madeFocusable);
 					return true;
 				}
 				if (this.native("ArrowRight")) return true;
@@ -811,6 +812,7 @@ export default class SidebarJumpPlugin extends Plugin {
 				// A folder: open or close it with no animation (see TreeList.fold). A click animates.
 				if (l instanceof TreeList && l.isFolder(row)) l.fold(row, null);
 				else if (l instanceof StopList) activate(row);
+				else if (rowControls(row).some((c) => c === row.doc.activeElement)) (row.doc.activeElement as HTMLElement).click();
 				else {
 					(row as HTMLElement).click();
 					// A plugin may draw its list anew on the click (at once, or after it has looked
