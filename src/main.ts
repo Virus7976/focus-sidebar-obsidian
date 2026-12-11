@@ -171,6 +171,12 @@ export default class SidebarJumpPlugin extends Plugin {
 			this.lastFocusSide = t.closest?.(SIDE_BAR) ? this.focusedSideLeaf(t) : null;
 			if (!this.lastFocusSide) this.markHere(null);
 		}, { capture: true });
+		// A click outside the side bars means you left them. A page that takes no focus (a plugin's library)
+		// sends no focus event, so without this the keys stay with the side pane you used before.
+		this.registerDomEvent(window, "pointerdown", (e) => {
+			const t = e.target as HTMLElement | null;
+			if (t?.closest && !t.closest(`${SIDE_BAR}, ${OVERLAY}`)) this.leaveSide();
+		}, { capture: true });
 		// Side pane keys first, before other plugins can stop them.
 		this.registerDomEvent(window, "keydown", (e) => this.watchKey(e), { capture: true });
 		this.watchOverlays();
@@ -365,13 +371,16 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (spot) ws.iterateAllLeaves((l) => (alive ||= l === spot.leaf));
 		const leaf = spot && alive ? spot.leaf : ws.getMostRecentLeaf();
 		this.setCursor(null);
-		this.markHere(null);
+		this.leaveSide();
 		if (this.opened && this.settings.collapseOnReturn) this.split(this.opened).collapse();
 		this.opened = null;
 		if (!leaf) return;
 
 		ws.setActiveLeaf(leaf, { focus: true });
 		const view = leaf.view;
+		// A view that takes no focus would leave the cursor in the side bar.
+		const held = activeDocument.activeElement as HTMLElement | null;
+		if (held?.closest(SIDE_BAR)) held.blur();
 		if (view instanceof MarkdownView) {
 			if (spot?.leaf === leaf && spot.selections && view.getMode() === "source") {
 				view.editor.setSelections(spot.selections);
@@ -508,6 +517,12 @@ export default class SidebarJumpPlugin extends Plugin {
 		el?.addClass(HERE);
 	}
 	private lastFocusSide: WorkspaceLeaf | null = null;
+
+	/** You are done with the side bar: keys on the bare page belong to the main area again. */
+	private leaveSide() {
+		this.lastFocusSide = null;
+		this.markHere(null);
+	}
 
 	/** The keys are meant for a side pane: the focus or the active pane is in a side bar. */
 	private sideIsActive(el: Element): boolean {

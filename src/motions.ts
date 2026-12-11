@@ -345,7 +345,7 @@ export class Motions {
 	}
 
 	private goIndex(list: List, i: number, act?: Actions): boolean {
-		const rows = list.rows();
+		const rows = bodyRows(list);
 		const row = rows[Math.min(rows.length - 1, Math.max(0, i))];
 		// Text with few stops (What's new): gg and G go to the top and the bottom of the text. The cursor goes to
 		// the first or last stop only if it is in that end of the text.
@@ -412,7 +412,7 @@ export class Motions {
 	}
 
 	private group(list: List, dir: 1 | -1, n: number): boolean {
-		const rows = list.rows();
+		const rows = bodyRows(list);
 		let at = list.current(rows);
 		for (let k = 0; k < n; k++) {
 			let i = at + dir;
@@ -504,4 +504,14 @@ export class Motions {
 	destroy() {
 		this.reset();
 	}
+}
+
+/**
+ * The rows of a list without the pane's icon buttons at the top (as above the file list). gg, G, a count and
+ * { } go to rows, as in the file list. k from the first row can still go up to the buttons.
+ */
+function bodyRows(list: List): Element[] {
+	const rows = list.rows();
+	const body = rows.filter((r) => !r.closest(".nav-header"));
+	return body.length ? body : rows;
 }
