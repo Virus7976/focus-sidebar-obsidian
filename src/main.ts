@@ -828,6 +828,8 @@ export default class SidebarJumpPlugin extends Plugin {
 				if (l instanceof TreeList && l.isFolder(row)) l.fold(row, null);
 				else if (l instanceof StopList) activate(row);
 				else if (rowControls(row).some((c) => c === row.doc.activeElement)) (row.doc.activeElement as HTMLElement).click();
+				// A focused row with its own Enter (Clips puts the clip in your note): that comes first.
+				else if (row === row.doc.activeElement && this.native("Enter")) return true;
 				else {
 					(row as HTMLElement).click();
 					// A plugin may draw its list anew on the click (at once, or after it has looked

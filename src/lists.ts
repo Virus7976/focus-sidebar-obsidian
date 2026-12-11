@@ -173,7 +173,11 @@ export class RowList implements List {
 		});
 	}
 	current(rows: Element[]): number {
+		// A plugin that moves the keyboard to a row itself (Clips does, on Escape from its search box):
+		// that row is where you are.
+		const focused = this.container.doc.activeElement;
 		const c = this.cursor();
+		if (focused && focused !== c && rows.includes(focused) && (focused as HTMLElement).tabIndex >= 0) return rows.indexOf(focused);
 		if (c) return rows.indexOf(c);
 		const active = rows.findIndex((r) => r.hasClass("is-active"));
 		if (active >= 0) return active;
@@ -183,6 +187,15 @@ export class RowList implements List {
 	}
 	go(row: Element) {
 		this.setCursor(row as HTMLElement);
+		// A row the plugin made focusable (a clip card) gets the keyboard too, so its own buttons and
+		// keys follow the cursor. On a row that cannot take it, the pane takes it back from the last one.
+		const el = row as HTMLElement;
+		const focused = el.doc.activeElement as HTMLElement | null;
+		if (el.hasAttribute("tabindex") && el.tabIndex >= 0) el.focus({ preventScroll: true });
+		else if (focused && focused !== el && this.container.contains(focused) && focused.matches(this.selector)) {
+			if (!this.container.hasAttribute("tabindex")) this.container.setAttribute("tabindex", "-1");
+			this.container.focus({ preventScroll: true });
+		}
 	}
 	label(row: Element): string {
 		return (row.textContent ?? "").trim();
@@ -270,6 +283,64 @@ const TEXT_INPUT = /^(text|search|email|url|tel|password|number|date|time|dateti
 
 let ringEl: HTMLElement | null = null;
 
+/**
+ * Stops side by side on one line, such as a row of filter chips: j and k see the line as one stop and go
+ * to the line above or below. h and l move along it (stepInRow). Filled by StopList.rows.
+ */
+const lineOf = new WeakMap<Element, HTMLElement[]>();
+
+function sameLine(a: HTMLElement, b: HTMLElement): boolean {
+	if (a.parentElement !== b.parentElement || a.matches(`${OWNER}, ${BOX}`) || b.matches(`${OWNER}, ${BOX}`)) return false;
+	const x = a.getBoundingClientRect();
+	const y = b.getBoundingClientRect();
+	return x.height > 0 && y.height > 0 && x.top < y.bottom - 2 && y.top < x.bottom - 2;
+}
+
+/** One stop per line: the first stop of each line stands for all of it. */
+function byLine(stops: HTMLElement[]): HTMLElement[] {
+	const out: HTMLElement[] = [];
+	let run: HTMLElement[] = [];
+	const flush = () => {
+		if (!run.length) return;
+		if (run.length > 1) for (const m of run) lineOf.set(m, run);
+		else lineOf.delete(run[0]);
+		out.push(run[0]);
+		run = [];
+	};
+	for (const stop of stops) {
+		const last = run[run.length - 1];
+		if (last && sameLine(last, stop)) run.push(stop);
+		else {
+			flush();
+			run = [stop];
+		}
+	}
+	flush();
+	return out;
+}
+
+/** Give a stop the keyboard and the ring. */
+function focusStop(el: HTMLElement, madeFocusable: Set<HTMLElement>) {
+	if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) {
+		el.setAttribute("tabindex", "-1");
+		madeFocusable.add(el);
+	}
+	el.focus({ preventScroll: true });
+	bringIntoView(el);
+	pick(null);
+	if (ringEl !== el) {
+		ringEl?.removeClass(RING);
+		ringEl = el;
+	}
+	el.addClass(RING);
+}
+
+/** True when el is this stop, is inside it, or is on its line. */
+function inStop(stop: Element, el: Element | null): boolean {
+	if (!el) return false;
+	return (lineOf.get(stop) ?? [stop]).some((m) => m === el || m.contains(el));
+}
+
 /** Remove the ring from the page, for unload. */
 export function clearRing() {
 	ringEl?.removeClass(RING);
@@ -352,8 +423,8 @@ export class StopList implements List {
 		// The row of icon buttons at the top of a pane (as above the file list) is not part of its list: j and k
 		// skip it, as they do in the file list. With nothing else in the pane, its buttons are the stops.
 		const list = out.filter((el) => !el.closest(".nav-header"));
-		if (list.length) return list;
-		return out.length ? out : this.clickables();
+		if (list.length) return byLine(list);
+		return byLine(out.length ? out : this.clickables());
 	}
 	/**
 	 * A page with no buttons or links at all, such as a calendar made of plain boxes: the things that show
@@ -373,8 +444,8 @@ export class StopList implements List {
 	}
 	current(rows: Element[]): number {
 		const a = this.root.doc.activeElement;
-		let i = a && a !== this.root.doc.body ? rows.findIndex((r) => r === a || r.contains(a)) : -1;
-		if (i < 0 && ringEl) i = rows.indexOf(ringEl);
+		let i = a && a !== this.root.doc.body ? rows.findIndex((r) => inStop(r, a)) : -1;
+		if (i < 0 && ringEl) i = rows.findIndex((r) => inStop(r, ringEl));
 		return i;
 	}
 	go(row: Element) {
@@ -390,21 +461,23 @@ export class StopList implements List {
 				return;
 			}
 		}
-		if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) {
-			el.setAttribute("tabindex", "-1");
-			this.madeFocusable.add(el);
+		// A line of stops: stay on the one you are on, else the one under you, as j and k keep the column in Vim.
+		const line = lineOf.get(el);
+		if (line) {
+			const a = el.doc.activeElement;
+			if (a && line.some((m) => m === a || m.contains(a))) return;
+			const from = a && a !== el.doc.body ? a.getBoundingClientRect() : null;
+			const mid = (r: DOMRect) => r.left + r.width / 2;
+			const target = from ? line.reduce((best, m) => (Math.abs(mid(m.getBoundingClientRect()) - mid(from)) < Math.abs(mid(best.getBoundingClientRect()) - mid(from)) ? m : best)) : el;
+			focusStop(target, this.madeFocusable);
+			return;
 		}
-		el.focus({ preventScroll: true });
-		bringIntoView(el);
-		pick(null);
-		if (ringEl !== el) {
-			ringEl?.removeClass(RING);
-			ringEl = el;
-		}
-		el.addClass(RING);
+		focusStop(el, this.madeFocusable);
 	}
 	label(row: Element): string {
 		const own = row.getAttribute("data-sidebar-jump-label") ?? row.querySelector(".setting-item-name")?.textContent ?? row.getAttribute("aria-label");
+		const line = lineOf.get(row);
+		if (line && !own) return line.map((m) => (m.getAttribute("aria-label") ?? m.textContent ?? "").trim()).join("  ");
 		const text = own ?? row.textContent ?? "";
 		return (text.trim() || (row as HTMLInputElement).placeholder || row.getAttribute("title") || "").trim();
 	}
@@ -486,6 +559,15 @@ export function clearPicked() {
  */
 export function stepInRow(row: Element | undefined, by: 1 | -1, madeFocusable: Set<HTMLElement>): boolean {
 	if (!row) return false;
+	// A line of stops (a row of chips): move along it. At its end, stay.
+	const line = lineOf.get(row);
+	if (line) {
+		const a = row.doc.activeElement;
+		const at = line.findIndex((m) => !!a && (m === a || m.contains(a)));
+		const next = line[at + by];
+		if (at >= 0 && next) focusStop(next, madeFocusable);
+		return at >= 0;
+	}
 	const controls = rowControls(row);
 	if (!controls.length || (controls.length === 1 && by > 0 && !row.matches(OWNER))) return false;
 	const a = row.doc.activeElement;

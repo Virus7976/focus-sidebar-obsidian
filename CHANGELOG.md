@@ -1,5 +1,10 @@
 # What's new
 
+## 1.6.6 (11 Dec 2026)
+
+- Buttons side by side on one line, such as the chips in Clips' Filter pop-up, now count as one line. `j` and `k` go to the line below or above, and keep your place across. `h` and `l` move along the line.
+- In a plugin list with cards you can focus, such as Clips in the side bar, the mark now shows on each card, and the card gets the keyboard too. Before, the mark was hidden on cards and only showed on the headings.
+
 ## 1.6.5 (10 Dec 2026)
 
 - `gg` and `G` go to the first and last row of a pane, not to the icon buttons at its top. A count (`5G`) and `{` / `}` count rows only too. `k` from the first row still goes up to the buttons.

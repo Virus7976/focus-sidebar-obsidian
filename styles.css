@@ -1,7 +1,8 @@
 /* The highlight colour comes from settings, as --sidebar-jump-color (Obsidian purple by default). */
 
 /* The row the Vim keys are on, in panes with no arrow keys of their own. */
-.workspace-leaf:focus-within .sidebar-jump-cursor {
+/* Class three times: it wins over a plugin's own row style (Clips' cards). */
+.workspace-leaf:focus-within .sidebar-jump-cursor.sidebar-jump-cursor.sidebar-jump-cursor {
 	box-shadow: 0 0 0 2px var(--sidebar-jump-color, #8a5cf5);
 	background-color: var(--background-modifier-hover);
 }
