@@ -204,6 +204,10 @@ export class RowList implements List {
 		const collapsed = !!row.parentElement?.hasClass("is-collapsed");
 		if (icon && (open === null || open === collapsed)) icon.click();
 	}
+	/** zR and zM: open or close every group, as Obsidian's Search does with its fold button. */
+	foldAll(open: boolean) {
+		for (const row of Array.from(this.container.querySelectorAll<HTMLElement>(this.selector))) if (row.isShown() && this.isGroup(row)) this.fold(row, open);
+	}
 }
 
 /** The Settings window: the list of tabs on the left, or the settings of the open tab on the right. */

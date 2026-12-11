@@ -1,5 +1,10 @@
 # What's new
 
+## 1.6.5 (10 Dec 2026)
+
+- `gg` and `G` go to the first and last row of a pane, not to the icon buttons at its top. A count (`5G`) and `{` / `}` count rows only too. `k` from the first row still goes up to the buttons.
+- `zM` and `zR` fold and unfold every group in a plugin list built like Obsidian's Search, such as Clips. `}` jumps over a whole group to the next one.
+
 ## 1.6.4 (10 Dec 2026)
 
 - Fixed: after you used a side bar, the keys could stay there. In a page such as Reel, clicking back or jumping back did nothing for `j` and `k`, because they still moved in the side bar. Now the keys follow you to the page.

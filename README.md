@@ -67,7 +67,7 @@ Press `?` in a side bar to see every key.
 | `h` | Fold the row, or go to its folder |
 | `l` | Unfold the row. On a note, open it |
 | `Enter`, `o` or `Space` | Open the row (a note, a heading, a search match) |
-| `gg` / `G` | First / last row. `5G` goes to row 5 |
+| `gg` / `G` | First / last row, not the icon buttons at the top of the pane. `5G` goes to row 5 |
 | `f` + a letter | The next row with a word that starts with that letter: the first letter of the name, or a letter after a space, `_`, `-`, a dot or a date. So `f s` finds `2026-12-08_school_heart`. It wraps around at the end |
 | `F` + a letter | The same, going up |
 | `t` / `T` + a letter | The row just before that one |
