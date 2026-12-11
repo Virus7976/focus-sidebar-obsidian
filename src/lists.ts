@@ -345,6 +345,10 @@ export class StopList implements List {
 				out.push(stop);
 			}
 		}
+		// The row of icon buttons at the top of a pane (as above the file list) is not part of its list: j and k
+		// skip it, as they do in the file list. With nothing else in the pane, its buttons are the stops.
+		const list = out.filter((el) => !el.closest(".nav-header"));
+		if (list.length) return list;
 		return out.length ? out : this.clickables();
 	}
 	/**
