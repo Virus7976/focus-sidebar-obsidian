@@ -165,20 +165,30 @@ export class RowList implements List {
 		// The rows, and the buttons a row shows when it opens (such as Right and Wrong under a word):
 		// those are stops too, in page order. Buttons inside a row itself belong to that row.
 		// The pane's buttons at the top (filter, sort, new) come first: k from the first row goes up to them.
+		// Buttons side by side (the row at the top) are one line: j and k pass it in one step, h and l move along it.
 		const extra = [...INNER.map((c) => `.tree-item ${c}`), HEAD].join(", ");
-		return Array.from(this.container.querySelectorAll<HTMLElement>(`${this.selector}, ${extra}`)).filter((r) => {
-			if (!r.isShown() || r.closest(".is-collapsed > .tree-item-children")) return false;
-			if (r.matches(this.selector)) return true;
-			return !r.parentElement?.closest(this.selector) && !(r as HTMLButtonElement).disabled && !r.closest("[data-sidebar-jump-ignore]");
-		});
+		return byLine(
+			Array.from(this.container.querySelectorAll<HTMLElement>(`${this.selector}, ${extra}`)).filter((r) => {
+				if (!r.isShown() || r.closest(".is-collapsed > .tree-item-children")) return false;
+				if (r.matches(this.selector)) return true;
+				return !r.parentElement?.closest(this.selector) && !(r as HTMLButtonElement).disabled && !r.closest("[data-sidebar-jump-ignore]");
+			}),
+		);
 	}
 	current(rows: Element[]): number {
 		// A plugin that moves the keyboard to a row itself (Clips does, on Escape from its search box):
 		// that row is where you are.
 		const focused = this.container.doc.activeElement;
 		const c = this.cursor();
-		if (focused && focused !== c && rows.includes(focused) && (focused as HTMLElement).tabIndex >= 0) return rows.indexOf(focused);
-		if (c) return rows.indexOf(c);
+		if (focused && focused !== c && focused !== this.container && (focused as HTMLElement).tabIndex >= 0) {
+			const i = rows.findIndex((r) => inStop(r, focused));
+			if (i >= 0) {
+				// Moved along a line with h or l: the cursor goes with it.
+				if (lineOf.has(focused)) this.setCursor(focused as HTMLElement);
+				return i;
+			}
+		}
+		if (c) return rows.findIndex((r) => inStop(r, c));
 		const active = rows.findIndex((r) => r.hasClass("is-active"));
 		if (active >= 0) return active;
 		// Nothing marked yet: just above the first row, so the first j lands on a row, not a top button.
@@ -186,13 +196,16 @@ export class RowList implements List {
 		return first > 0 ? first - 1 : -1;
 	}
 	go(row: Element) {
-		this.setCursor(row as HTMLElement);
+		const focused = row.doc.activeElement as HTMLElement | null;
+		// A line of buttons: the one under you, or the one you are on.
+		const line = lineOf.get(row);
+		const el = line ? inLine(line, focused) : (row as HTMLElement);
+		this.setCursor(el);
 		// A row the plugin made focusable (a clip card) gets the keyboard too, so its own buttons and
 		// keys follow the cursor. On a row that cannot take it, the pane takes it back from the last one.
-		const el = row as HTMLElement;
-		const focused = el.doc.activeElement as HTMLElement | null;
-		if (el.hasAttribute("tabindex") && el.tabIndex >= 0) el.focus({ preventScroll: true });
-		else if (focused && focused !== el && this.container.contains(focused) && focused.matches(this.selector)) {
+		if ((el.hasAttribute("tabindex") || line) && el.tabIndex >= 0) el.focus({ preventScroll: true });
+		// Any focused thing in the pane, such as a top button you went up to with k: else j would start from it again.
+		else if (focused && focused !== el && focused !== this.container && this.container.contains(focused)) {
 			if (!this.container.hasAttribute("tabindex")) this.container.setAttribute("tabindex", "-1");
 			this.container.focus({ preventScroll: true });
 		}
@@ -335,6 +348,20 @@ function focusStop(el: HTMLElement, madeFocusable: Set<HTMLElement>) {
 	el.addClass(RING);
 }
 
+/** The stop of a line to land on: the one you are on, else the one nearest across from you, else the first. */
+function inLine(line: HTMLElement[], from: Element | null): HTMLElement {
+	if (from && line.some((m) => m === from || m.contains(from))) return line.find((m) => m === from || m.contains(from))!;
+	if (!from || from === from.doc.body) return line[0];
+	const mid = (r: DOMRect) => r.left + r.width / 2;
+	const x = mid(from.getBoundingClientRect());
+	return line.reduce((best, m) => (Math.abs(mid(m.getBoundingClientRect()) - x) < Math.abs(mid(best.getBoundingClientRect()) - x) ? m : best));
+}
+
+/** True when el is on a line of stops side by side. */
+export function onLine(el: Element): boolean {
+	return lineOf.has(el);
+}
+
 /** True when el is this stop, is inside it, or is on its line. */
 function inStop(stop: Element, el: Element | null): boolean {
 	if (!el) return false;
@@ -466,10 +493,7 @@ export class StopList implements List {
 		if (line) {
 			const a = el.doc.activeElement;
 			if (a && line.some((m) => m === a || m.contains(a))) return;
-			const from = a && a !== el.doc.body ? a.getBoundingClientRect() : null;
-			const mid = (r: DOMRect) => r.left + r.width / 2;
-			const target = from ? line.reduce((best, m) => (Math.abs(mid(m.getBoundingClientRect()) - mid(from)) < Math.abs(mid(best.getBoundingClientRect()) - mid(from)) ? m : best)) : el;
-			focusStop(target, this.madeFocusable);
+			focusStop(inLine(line, a), this.madeFocusable);
 			return;
 		}
 		focusStop(el, this.madeFocusable);

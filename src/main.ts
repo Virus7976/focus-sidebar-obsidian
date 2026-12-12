@@ -4,7 +4,7 @@ import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notic
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
 import { pageActions } from "./page";
-import { activate, bringIntoView, clearPicked, clearRing, isTyping, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
+import { activate, bringIntoView, clearPicked, clearRing, isTyping, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 
@@ -790,7 +790,11 @@ export default class SidebarJumpPlugin extends Plugin {
 					return true;
 				}
 				// A row of a plugin's list with buttons on it (a card with Copy, Star, More): h moves left along them.
-				if (!(t.l instanceof TreeList) && t.row && stepInRow(t.l.el(t.row) ?? t.row, -1, this.madeFocusable)) return true;
+				if (!(t.l instanceof TreeList) && t.row && stepInRow(t.l.el(t.row) ?? t.row, -1, this.madeFocusable)) {
+					// Along a line of buttons, the cursor goes with the keyboard.
+					t.l.current(t.l.rows());
+					return true;
+				}
 				if (this.native("ArrowLeft")) return true;
 				const { l, row } = here();
 				if (!row) return true;
@@ -810,8 +814,9 @@ export default class SidebarJumpPlugin extends Plugin {
 				}
 				// The same row: l moves right along its buttons.
 				const own = !(t.l instanceof TreeList) && t.row ? (t.l.el(t.row) ?? t.row) : null;
-				if (own && rowControls(own).length > 1) {
+				if (own && (onLine(own) || rowControls(own).length > 1)) {
 					stepInRow(own, 1, this.madeFocusable);
+					t.l.current(t.l.rows());
 					return true;
 				}
 				if (this.native("ArrowRight")) return true;

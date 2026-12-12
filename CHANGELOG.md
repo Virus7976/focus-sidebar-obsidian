@@ -1,5 +1,10 @@
 # What's new
 
+## 1.6.7 (11 Dec 2026)
+
+- Fixed: in a plugin pane such as Clips, after you went up to the top buttons with `k`, `j` could get stuck. The keyboard stayed on the button.
+- The row of buttons at the top of a plugin pane is now one line, as in pop-ups. `j` and `k` pass it in one step. `h` and `l` move along it.
+
 ## 1.6.6 (11 Dec 2026)
 
 - Buttons side by side on one line, such as the chips in Clips' Filter pop-up, now count as one line. `j` and `k` go to the line below or above, and keep your place across. `h` and `l` move along the line.
