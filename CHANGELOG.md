@@ -1,5 +1,9 @@
 # What's new
 
+## 1.7.0 (11 Dec 2026)
+
+- New: **Keep the writing line in the middle**. In the note you write in, the line you are on stays in the middle of the screen as you type or move, like a typewriter. Turn it on in Settings, next to **Keep the cursor in the middle**, or give the command **Toggle: keep the writing line in the middle** a hotkey. The command works only while you are in a note you edit.
+
 ## 1.6.7 (11 Dec 2026)
 
 - Fixed: in a plugin pane such as Clips, after you went up to the top buttons with `k`, `j` could get stuck. The keyboard stayed on the button.

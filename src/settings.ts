@@ -13,6 +13,8 @@ export interface SidebarJumpSettings {
 	explainKeys: boolean;
 	/** Scroll so the cursor row stays in the middle of the pane, smoothly (like Vim's scrolloff). */
 	centerCursor: boolean;
+	/** In the note you write in: keep the cursor line in the middle of the screen (typewriter scrolling). */
+	middleLine: boolean;
 	collapseOnReturn: boolean;
 	flash: boolean;
 	showWhatsNew: boolean;
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: SidebarJumpSettings = {
 	focusSearch: false,
 	explainKeys: false,
 	centerCursor: false,
+	middleLine: false,
 	collapseOnReturn: false,
 	flash: true,
 	showWhatsNew: true,
@@ -145,6 +148,11 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 										"Keep the cursor in the middle",
 										"When j, k or another key moves the cursor, the list scrolls smoothly so the row stays in the middle of the pane, not at the bottom edge. To turn it on and off with a key, give the command \"Toggle: keep the cursor in the middle\" a hotkey.",
 										"centerCursor",
+									),
+									toggle(
+										"Keep the writing line in the middle",
+										"In the note you write in: as you type or move the cursor with the keyboard, the note scrolls so your line stays in the middle of the screen. A mouse click leaves the page where it is. To turn it on and off with a key, give the command \"Toggle: keep the writing line in the middle\" a hotkey.",
+										"middleLine",
 									),
 									toggle(
 										"Search boxes take the cursor",

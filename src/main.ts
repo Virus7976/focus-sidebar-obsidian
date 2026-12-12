@@ -7,6 +7,7 @@ import { pageActions } from "./page";
 import { activate, bringIntoView, clearPicked, clearRing, isTyping, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
+import { centerLine, MIDDLE_CLASS, middleLine } from "./writing";
 
 type Side = "left" | "right";
 
@@ -137,6 +138,19 @@ export default class SidebarJumpPlugin extends Plugin {
 				new Notice(this.settings.centerCursor ? "The cursor stays in the middle" : "The cursor moves freely");
 			},
 		});
+		// The same, for the note you write in. Only there: in reading view or a side bar it is not offered.
+		this.addCommand({
+			id: "toggle-middle-line",
+			name: "Toggle: keep the writing line in the middle",
+			editorCallback: (editor) => {
+				this.settings.middleLine = !this.settings.middleLine;
+				void this.saveSettings();
+				const cm = (editor as unknown as { cm?: EditorView }).cm;
+				if (this.settings.middleLine && cm) centerLine(cm);
+				new Notice(this.settings.middleLine ? "The line you write on stays in the middle" : "The writing line moves freely");
+			},
+		});
+		this.registerEditorExtension(middleLine(() => this.settings.middleLine));
 
 		this.registerEvent(
 			this.app.workspace.on("active-leaf-change", (leaf) => {
@@ -195,6 +209,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	onunload() {
+		activeDocument.body.removeClass(MIDDLE_CLASS);
 		for (const [scope, own] of this.claimed) {
 			for (const h of own.handlers) scope.unregister(h);
 			if (own.view) own.view.scope = null;
@@ -223,6 +238,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	applyColor() {
 		const s = this.settings;
 		view.center = s.centerCursor;
+		activeDocument.body.toggleClass(MIDDLE_CLASS, s.middleLine);
 		const color = s.highlight === "accent" ? "var(--interactive-accent)" : s.highlight === "custom" && /^#[0-9a-f]{3,8}$/i.test(s.customColor) ? s.customColor : PURPLE;
 		activeDocument.body.style.setProperty(COLOR_VAR, color);
 	}

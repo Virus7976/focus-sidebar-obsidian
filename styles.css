@@ -120,3 +120,8 @@ body:not(.is-phone) .mod-sidedock .workspace-leaf-content:focus-within .tree-ite
 	outline-offset: 2px;
 	border-radius: var(--radius-s);
 }
+
+/* Keep the writing line in the middle: room under the last line, so it can come up to the middle too. */
+body.sidebar-jump-middle-line .markdown-source-view.mod-cm6 .cm-contentContainer {
+	padding-bottom: 45vh;
+}
