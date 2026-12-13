@@ -1,5 +1,9 @@
 # What's new
 
+## 1.7.2 (13 Dec 2026)
+
+- Fixed: after you went back to your note, the next key could move the cursor to the top of the note. This came after a click in the side bar, such as on **Right** in Spaced Writing. Going back now always puts you at your place.
+
 ## 1.7.1 (13 Dec 2026)
 
 - Fixed: in a row of buttons at the top of a plugin pane (such as Spaced Writing), `Enter` clicked the first button, not the one you moved to with `l` or `h`. Now `Enter` uses the button you are on.

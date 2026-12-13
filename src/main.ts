@@ -38,6 +38,34 @@ function cmOf(view: MarkdownView): EditorView | null {
 	return (view.editor as unknown as { cm?: EditorView }).cm ?? null;
 }
 
+/**
+ * Put the page's text cursor where the editor's cursor is, when it is not. The editor reads the page's
+ * cursor on the next key, so a wrong one there moves you (often to the top of the note). Checked now and
+ * again a little later, as the editor can draw your lines late after a leaf gets active.
+ */
+function fixDomCursor(cm: EditorView) {
+	const fix = () => {
+		if (!cm.hasFocus) return;
+		const sel = cm.dom.doc.getSelection();
+		if (!sel) return;
+		const { anchor, head } = cm.state.selection.main;
+		const posOf = (node: Node | null, offset: number) => {
+			try {
+				return node && cm.contentDOM.contains(node) ? cm.posAtDOM(node, offset) : -1;
+			} catch {
+				return -1;
+			}
+		};
+		const inGap = (node: Node | null) => !!(node?.nodeType === 1 ? (node as Element) : node?.parentElement)?.closest(".cm-gap");
+		if (!inGap(sel.anchorNode) && !inGap(sel.focusNode) && posOf(sel.anchorNode, sel.anchorOffset) === anchor && posOf(sel.focusNode, sel.focusOffset) === head) return;
+		const a = cm.domAtPos(anchor);
+		const h = cm.domAtPos(head);
+		sel.setBaseAndExtent(a.node, a.offset, h.node, h.offset);
+	};
+	fix();
+	for (const ms of [50, 200]) cm.dom.win.setTimeout(fix, ms);
+}
+
 /** Rows that j/k move through: tree items (files, headings, tags, bookmarks) and search matches. */
 const ROW = ".tree-item-self, .search-result-file-match";
 /** Vim keys and the arrow keys they stand for, in a plugin pane with arrow keys of its own. */
@@ -406,7 +434,14 @@ export default class SidebarJumpPlugin extends Plugin {
 			} else if (spot?.leaf === leaf && spot.previewScroll !== null) {
 				view.currentMode.applyScroll(spot.previewScroll);
 			}
-			if (view.getMode() === "source") view.editor.focus();
+			if (view.getMode() === "source") {
+				view.editor.focus();
+				// The editor can put the page's own text cursor in an empty spacer at the top, when it gets the
+				// keyboard before your lines are drawn. It reads that cursor on the next key and jumps to the top
+				// of the note. Once the lines are drawn, put the page's cursor on your place again.
+				const cm = cmOf(view);
+				if (cm) fixDomCursor(cm);
+			}
 		} else if (activeDocument.activeElement === activeDocument.body) {
 			// A drawing or another plugin view: give it the keyboard, as a click would, so its keys work.
 			paneBox(view.containerEl)?.focus({ preventScroll: true });
