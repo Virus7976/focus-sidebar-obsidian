@@ -1,5 +1,9 @@
 # What's new
 
+## 1.7.4 (13 Dec 2026)
+
+- Fixed: in the right side bar, the hint for `f`, `g` and other keys that wait for a second key was hidden behind Obsidian's status bar. It now shows above it.
+
 ## 1.7.3 (13 Dec 2026)
 
 - Fixed: a note could still jump to its top when it got the keyboard back by another path, such as after `Alt+Tab` or a button in a side bar. Now, when a note gets the keyboard back without a click, its cursor and scroll stay where you left them.

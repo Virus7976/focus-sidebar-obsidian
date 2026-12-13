@@ -493,6 +493,16 @@ export class Motions {
 			this.hintEl = this.host.createDiv({ cls: HINT });
 		}
 		this.hintEl.setText(text);
+		// Obsidian's status bar floats over the bottom of the right side bar: the hint goes above it.
+		const el = this.hintEl;
+		el.setCssProps({ bottom: "" });
+		const bar = el.doc.querySelector(".status-bar");
+		if (bar) {
+			const b = bar.getBoundingClientRect();
+			const h = el.getBoundingClientRect();
+			const pane = this.host.getBoundingClientRect();
+			if (b.height > 0 && h.bottom > b.top && h.top < b.bottom && h.right > b.left && h.left < b.right) el.setCssProps({ bottom: `${Math.ceil(pane.bottom - b.top) + 8}px` });
+		}
 	}
 
 	private flashHint(text: string) {
