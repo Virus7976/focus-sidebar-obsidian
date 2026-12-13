@@ -1,5 +1,9 @@
 # What's new
 
+## 1.7.1 (13 Dec 2026)
+
+- Fixed: in a row of buttons at the top of a plugin pane (such as Spaced Writing), `Enter` clicked the first button, not the one you moved to with `l` or `h`. Now `Enter` uses the button you are on.
+
 ## 1.7.0 (11 Dec 2026)
 
 - New: **Keep the writing line in the middle**. In the note you write in, the line you are on stays in the middle of the screen as you type or move, like a typewriter. Turn it on in Settings, next to **Keep the cursor in the middle**, or give the command **Toggle: keep the writing line in the middle** a hotkey. The command works only while you are in a note you edit.

@@ -357,6 +357,16 @@ function inLine(line: HTMLElement[], from: Element | null): HTMLElement {
 	return line.reduce((best, m) => (Math.abs(mid(m.getBoundingClientRect()) - x) < Math.abs(mid(best.getBoundingClientRect()) - x) ? m : best));
 }
 
+/**
+ * A line of buttons (such as the top buttons of a plugin pane) stands in the list as its first one. This is
+ * the one you are on, which you moved to with h or l. Enter must use it, not the first.
+ */
+export function lineMember(row: Element): Element {
+	const line = lineOf.get(row);
+	const a = row.doc.activeElement;
+	return (line && a && line.find((m) => m === a || m.contains(a))) || row;
+}
+
 /** True when el is on a line of stops side by side. */
 export function onLine(el: Element): boolean {
 	return lineOf.has(el);
@@ -614,7 +624,7 @@ export function stepInRow(row: Element | undefined, by: 1 | -1, madeFocusable: S
 }
 
 export function activate(stop: Element) {
-	const el = stop as HTMLElement;
+	const el = lineMember(stop) as HTMLElement;
 	// A button on a plain row (a card), picked with l: use that one, not the row.
 	if (!el.matches(OWNER)) {
 		const a = el.doc.activeElement as HTMLElement | null;

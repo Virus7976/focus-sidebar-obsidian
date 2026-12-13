@@ -4,7 +4,7 @@ import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notic
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
 import { pageActions } from "./page";
-import { activate, bringIntoView, clearPicked, clearRing, isTyping, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
+import { activate, bringIntoView, clearPicked, clearRing, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 import { centerLine, MIDDLE_CLASS, middleLine } from "./writing";
@@ -843,8 +843,9 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			open: () => {
-				const { l, row } = here();
-				if (!row) return false;
+				const { l, row: stop } = here();
+				if (!stop) return false;
+				const row = lineMember(stop);
 				// A folder: open or close it with no animation (see TreeList.fold). A click animates.
 				if (l instanceof TreeList && l.isFolder(row)) l.fold(row, null);
 				else if (l instanceof StopList) activate(row);
