@@ -1,5 +1,9 @@
 # What's new
 
+## 1.7.3 (13 Dec 2026)
+
+- Fixed: a note could still jump to its top when it got the keyboard back by another path, such as after `Alt+Tab` or a button in a side bar. Now, when a note gets the keyboard back without a click, its cursor and scroll stay where you left them.
+
 ## 1.7.2 (13 Dec 2026)
 
 - Fixed: after you went back to your note, the next key could move the cursor to the top of the note. This came after a click in the side bar, such as on **Right** in Spaced Writing. Going back now always puts you at your place.

@@ -221,6 +221,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		}, { capture: true });
 		// Side pane keys first, before other plugins can stop them.
 		this.registerDomEvent(window, "keydown", (e) => this.watchKey(e), { capture: true });
+		this.guardNotePlace();
 		this.watchOverlays();
 		this.watchSettings();
 		this.app.workspace.onLayoutReady(() => void this.whatsNewAfterUpdate());
@@ -406,6 +407,60 @@ export default class SidebarJumpPlugin extends Plugin {
 		const leaf = this.focusedSideLeaf();
 		if (leaf && this.sideOf(leaf)) this.goBack();
 		else await this.focusSide(side);
+	}
+
+	/** Where each note's cursor and scroll were when it last lost the keyboard. */
+	private lastPlace = new WeakMap<EditorView, { doc: unknown; anchor: number; head: number; scroll: number }>();
+	/** When you last pressed the mouse, on the event clock: a click may move the cursor on purpose. */
+	private pointerAt = -Infinity;
+
+	/**
+	 * A note must never jump to its top when it gets the keyboard back, by any path (going back, Alt+Tab,
+	 * another plugin's button). Without a click, the cursor and scroll it had stay. Only a jump to the top is
+	 * undone: a command that moved the cursor on purpose is left alone.
+	 */
+	private guardNotePlace() {
+		const doc = activeDocument;
+		const editorOf = (el: EventTarget | null): EditorView | null => {
+			if (!(el instanceof HTMLElement) || !el.hasClass("cm-content")) return null;
+			let found: EditorView | null = null;
+			this.app.workspace.iterateAllLeaves((l) => {
+				const cm = l.view instanceof MarkdownView ? cmOf(l.view) : null;
+				if (cm && cm.contentDOM === el) found = cm;
+			});
+			return found;
+		};
+		this.registerDomEvent(doc, "pointerdown", (e) => (this.pointerAt = e.timeStamp), { capture: true });
+		this.registerDomEvent(doc, "focusout", (e) => {
+			const cm = editorOf(e.target);
+			if (cm) this.lastPlace.set(cm, { doc: cm.state.doc, anchor: cm.state.selection.main.anchor, head: cm.state.selection.main.head, scroll: cm.scrollDOM.scrollTop });
+		}, { capture: true });
+		this.registerDomEvent(doc, "focusin", (e) => {
+			if (e.timeStamp - this.pointerAt < 600) return;
+			const cm = editorOf(e.target);
+			if (cm) this.keepPlace(cm);
+		}, { capture: true });
+	}
+
+	/** Puts back a note's place if it jumped to the top, now and a little later (the editor draws late). */
+	private keepPlace(cm: EditorView) {
+		const was = this.lastPlace.get(cm);
+		const fix = () => {
+			if (!cm.hasFocus || this.pointerAt > startedAt) return;
+			const text = cm.state.doc.toString();
+			// The top: the start of the note, or of its text under the properties.
+			const fm = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/.exec(text);
+			const top = fm ? fm[0].length : 0;
+			const main = cm.state.selection.main;
+			if (was && was.doc === cm.state.doc && main.empty && main.head <= top && was.head > top) {
+				cm.dispatch({ selection: { anchor: was.anchor, head: was.head } });
+			}
+			if (was && was.doc === cm.state.doc && was.scroll > 50 && cm.scrollDOM.scrollTop < 5) cm.scrollDOM.scrollTop = was.scroll;
+			fixDomCursor(cm);
+		};
+		const startedAt = performance.now();
+		fix();
+		for (const ms of [50, 200, 500]) window.setTimeout(fix, ms);
 	}
 
 	goBack() {
