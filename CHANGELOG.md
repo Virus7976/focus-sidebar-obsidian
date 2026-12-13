@@ -1,5 +1,9 @@
 # What's new
 
+## 1.7.5 (13 Dec 2026)
+
+- Safer: when your line is far off screen, the fix from 1.7.2 no longer touches the cursor at all.
+
 ## 1.7.4 (13 Dec 2026)
 
 - Fixed: in the right side bar, the hint for `f`, `g` and other keys that wait for a second key was hidden behind Obsidian's status bar. It now shows above it.

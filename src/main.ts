@@ -60,6 +60,8 @@ function fixDomCursor(cm: EditorView) {
 		if (!inGap(sel.anchorNode) && !inGap(sel.focusNode) && posOf(sel.anchorNode, sel.anchorOffset) === anchor && posOf(sel.focusNode, sel.focusOffset) === head) return;
 		const a = cm.domAtPos(anchor);
 		const h = cm.domAtPos(head);
+		// Your line is not drawn (far off screen): the place would be a spacer, which is wrong too. Leave it.
+		if (inGap(a.node) || inGap(h.node)) return;
 		sel.setBaseAndExtent(a.node, a.offset, h.node, h.offset);
 	};
 	fix();
