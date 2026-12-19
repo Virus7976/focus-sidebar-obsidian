@@ -27,6 +27,7 @@ const KEYS: [string, string][] = [
 	["q  Escape", "Back to your note. Escape first cancels a half-typed key, like f or g."],
 	["?", "This list"],
 	["In a grid: h j k l", "Left, down, up, right, as you see it"],
+	["Buttons side by side: j k  h l", "A line of buttons (chips in a pop-up) is one row: j k go to the line below, above; h l move along it. f + a letter goes to the button with that name."],
 	["In a plugin page: H  L  q", "Previous tab, next tab, back (where the plugin has them)"],
 	["Settings: H  L", "The tab above, below"],
 	["Settings: Ctrl+o  Ctrl+i", "Back to the tab you were on before, forward again"],

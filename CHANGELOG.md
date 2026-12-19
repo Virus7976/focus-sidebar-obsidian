@@ -1,5 +1,16 @@
 # What's new
 
+## 1.8.0 (19 Dec 2026)
+
+- `f` + a letter, `;` and `,` now find the right button in a line of buttons, such as the chips in Clips' Filter pop-up. Before, they could land on the button under your cursor or not move at all.
+- A half-typed `f`, `t` or `g` no longer follows you to another place. Press `f` in the file list, then open Settings: the next key works as normal there.
+- **Keep the writing line in the middle** is safer:
+  - It works the same in pop-out windows. The command and the setting change every window at once.
+  - It moves the page only for your own typing and keyboard moves. A change from Sync, another pane or another plugin leaves the page where you scrolled it.
+  - It waits while you type with an input method (Chinese, Japanese, Korean), so the scroll never breaks a character.
+  - The extra room under the last line is only in note tabs. Canvas cards, hover previews and embedded notes stay as they were.
+- The key list (`?`) shows the keys for a line of buttons.
+
 ## 1.7.5 (13 Dec 2026)
 
 - Safer: when your line is far off screen, the fix from 1.7.2 no longer touches the cursor at all.

@@ -10,13 +10,17 @@ export const MIDDLE_CLASS = "sidebar-jump-middle-line";
  */
 export function middleLine(on: () => boolean): Extension {
 	return EditorView.updateListener.of((u) => {
-		if (!on() || !u.view.hasFocus || (!u.selectionSet && !u.docChanged)) return;
-		if (u.transactions.some((t) => t.isUserEvent("select.pointer"))) return;
+		if (!on() || !u.view.hasFocus || u.view.composing) return;
+		// Only your own typing and moving. A change from outside (Sync, another pane on the same note, a
+		// plugin) sets no selection and is no input: then the page stays where you scrolled it.
+		const yours = u.transactions.some((t) => t.selection || ["input", "delete", "undo", "redo"].some((ev) => t.isUserEvent(ev)));
+		if (!yours || u.transactions.some((t) => t.isUserEvent("select.pointer"))) return;
 		const view = u.view;
 		const head = u.state.selection.main.head;
-		// Not inside an update: CodeMirror does not allow a new change there.
-		activeWindow.requestAnimationFrame(() => {
-			if (view.state.selection.main.head === head) centerLine(view);
+		// Not inside an update: CodeMirror does not allow a new change there. Not while you compose a
+		// character with an input method (Chinese, Japanese, Korean): a scroll then can break it.
+		view.dom.win.requestAnimationFrame(() => {
+			if (!view.composing && view.state.selection.main.head === head) centerLine(view);
 		});
 	});
 }

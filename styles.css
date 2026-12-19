@@ -122,6 +122,7 @@ body:not(.is-phone) .mod-sidedock .workspace-leaf-content:focus-within .tree-ite
 }
 
 /* Keep the writing line in the middle: room under the last line, so it can come up to the middle too. */
-body.sidebar-jump-middle-line .markdown-source-view.mod-cm6 .cm-contentContainer {
+/* Only in note tabs: not in canvas cards, hover previews or other embedded editors. */
+body.sidebar-jump-middle-line .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-contentContainer:not(.markdown-embed *) {
 	padding-bottom: 45vh;
 }

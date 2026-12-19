@@ -181,6 +181,8 @@ export default class SidebarJumpPlugin extends Plugin {
 			},
 		});
 		this.registerEditorExtension(middleLine(() => this.settings.middleLine));
+		// A new pop-out window gets the colour and the writing-line room too.
+		this.registerEvent(this.app.workspace.on("window-open", () => this.applyColor()));
 
 		this.registerEvent(
 			this.app.workspace.on("active-leaf-change", (leaf) => {
@@ -240,7 +242,10 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	onunload() {
-		activeDocument.body.removeClass(MIDDLE_CLASS);
+		for (const doc of this.windowDocs()) {
+			doc.body.removeClass(MIDDLE_CLASS);
+			doc.body.style.removeProperty(COLOR_VAR);
+		}
 		for (const [scope, own] of this.claimed) {
 			for (const h of own.handlers) scope.unregister(h);
 			if (own.view) own.view.scope = null;
@@ -249,11 +254,17 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.motions.reset();
 		clearRing();
 		clearPicked();
-		activeDocument.body.style.removeProperty(COLOR_VAR);
 		this.setCursor(null);
 		activeDocument.querySelectorAll(`.${FLASH}, .${TAB_FLASH}, .${HERE}`).forEach((el) => el.removeClasses([FLASH, TAB_FLASH, HERE]));
 		for (const el of this.madeFocusable) el.removeAttribute("tabindex");
 		this.madeFocusable.clear();
+	}
+
+	/** The page of every open window: the main one and each pop-out. */
+	private windowDocs(): Document[] {
+		const docs = new Set<Document>([this.app.workspace.containerEl.doc]);
+		this.app.workspace.iterateAllLeaves((l) => docs.add(l.view.containerEl.doc));
+		return [...docs];
 	}
 
 	async loadSettings() {
@@ -269,9 +280,12 @@ export default class SidebarJumpPlugin extends Plugin {
 	applyColor() {
 		const s = this.settings;
 		view.center = s.centerCursor;
-		activeDocument.body.toggleClass(MIDDLE_CLASS, s.middleLine);
 		const color = s.highlight === "accent" ? "var(--interactive-accent)" : s.highlight === "custom" && /^#[0-9a-f]{3,8}$/i.test(s.customColor) ? s.customColor : PURPLE;
-		activeDocument.body.style.setProperty(COLOR_VAR, color);
+		// Every window, so a note in a pop-out window behaves the same as one in the main window.
+		for (const doc of this.windowDocs()) {
+			doc.body.toggleClass(MIDDLE_CLASS, s.middleLine);
+			doc.body.style.setProperty(COLOR_VAR, color);
+		}
 	}
 
 	// ---------- Jump in and back ----------

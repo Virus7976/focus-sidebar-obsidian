@@ -82,6 +82,8 @@ export class Motions {
 	key(e: KeyboardEvent, list: List, act: Actions, host: HTMLElement): boolean {
 		const key = e.key;
 		if (key === "Shift" || key === "Control" || key === "Alt" || key === "Meta") return false;
+		// A key half typed in one place (f in the file list) does not carry over to another (Settings).
+		if (this.host && host !== this.host && this.busy()) this.reset();
 		this.host = host;
 		if (this.pending && performance.now() - this.pendingAt > SECOND_KEY_MS && !"fFtT".includes(this.pending)) this.pending = null;
 		const n = this.count ? Math.min(Number(this.count), 9999) : 1;
@@ -380,11 +382,15 @@ export class Motions {
 		const rows = list.rows();
 		const len = rows.length;
 		if (!len) return;
+		const test = (name: string) => wordStarts(name, char);
 		const matches = (i: number) => {
 			const row = rows[i];
-			return !!row && wordStarts(list.label(row), char);
+			return !!row && test(list.label(row));
 		};
 		let at = list.current(rows);
+		// On a line of chips: first the next chip on the same line whose name matches.
+		const here = rows[at];
+		if (!till && n === 1 && here && list.findOnLine?.(here, test, dir, false)) return;
 		if (at < 0) at = dir > 0 ? -1 : len;
 		// With t, a match right next to you is skipped, so ; moves on instead of standing still.
 		let from = till && matches((at + dir + len) % len) ? (at + dir + len) % len : at;
@@ -408,7 +414,8 @@ export class Motions {
 		}
 		const dest = till ? (((target - dir) % len) + len) % len : target;
 		const row = rows[dest];
-		if (row) list.go(row);
+		// A line of chips: the chip whose name matched, not the one under you.
+		if (row && !(!till && list.findOnLine?.(row, test, dir, true))) list.go(row);
 	}
 
 	private group(list: List, dir: 1 | -1, n: number): boolean {

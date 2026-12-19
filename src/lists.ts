@@ -56,6 +56,11 @@ export interface List {
 	/** open: true unfolds, false folds, null toggles. */
 	fold?(row: Element, open: boolean | null): void;
 	foldAll?(open: boolean): void;
+	/**
+	 * f on a line of stops side by side: go to the next one on that line whose name passes the test, after
+	 * the one you are on (fresh: from the line's start, or its end for F). False when there is none.
+	 */
+	findOnLine?(row: Element, test: (name: string) => boolean, dir: 1 | -1, fresh: boolean): boolean;
 }
 
 /** A tree's items are kept in a map from row element, so the list can use elements as rows. */
@@ -372,6 +377,11 @@ export function onLine(el: Element): boolean {
 	return lineOf.has(el);
 }
 
+/** The name of one stop on a line, for f. */
+function stopName(m: Element): string {
+	return (m.getAttribute("aria-label") ?? m.textContent ?? "").trim();
+}
+
 /** True when el is this stop, is inside it, or is on its line. */
 function inStop(stop: Element, el: Element | null): boolean {
 	if (!el) return false;
@@ -508,10 +518,25 @@ export class StopList implements List {
 		}
 		focusStop(el, this.madeFocusable);
 	}
+	findOnLine(row: Element, test: (name: string) => boolean, dir: 1 | -1, fresh: boolean): boolean {
+		const line = lineOf.get(row);
+		if (!line) return false;
+		const a = row.doc.activeElement;
+		const at = fresh ? (dir > 0 ? -1 : line.length) : line.findIndex((m) => !!a && (m === a || m.contains(a)));
+		if (at < 0 && !fresh) return false;
+		for (let i = at + dir; i >= 0 && i < line.length; i += dir) {
+			const m = line[i];
+			if (m && test(stopName(m))) {
+				focusStop(m, this.madeFocusable);
+				return true;
+			}
+		}
+		return false;
+	}
 	label(row: Element): string {
 		const own = row.getAttribute("data-sidebar-jump-label") ?? row.querySelector(".setting-item-name")?.textContent ?? row.getAttribute("aria-label");
 		const line = lineOf.get(row);
-		if (line && !own) return line.map((m) => (m.getAttribute("aria-label") ?? m.textContent ?? "").trim()).join("  ");
+		if (line && !own) return line.map(stopName).join("  ");
 		const text = own ?? row.textContent ?? "";
 		return (text.trim() || (row as HTMLInputElement).placeholder || row.getAttribute("title") || "").trim();
 	}
