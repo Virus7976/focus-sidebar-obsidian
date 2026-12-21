@@ -589,6 +589,16 @@ export default class SidebarJumpPlugin extends Plugin {
 		// Tab also leaves the box, as on a web page. The list's own Tab runs first (the quick switcher
 		// fills in a name with it): only when that changed nothing does the cursor leave the box.
 		const tab = scope?.keys?.find((k) => k.key === "Tab" && !k.modifiers);
+		// A list with no Tab of its own: without this, Tab sends the keyboard out of the pop-up.
+		if (!tab && scope && "register" in scope) {
+			(scope as unknown as Scope).register([], "Tab", () => {
+				if (!this.settings.settingsKeys || !input.isConnected || input.doc.activeElement !== input) return true;
+				this.promptG = false;
+				input.blur();
+				return false;
+			});
+			return;
+		}
 		if (!tab?.func || wrapped.has(tab)) return;
 		wrapped.add(tab);
 		const fill = tab.func;
@@ -1182,6 +1192,33 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	/** Keys in the Settings window and in pop-up windows (modals), in any of Obsidian's windows. */
+	/**
+	 * Tab in a pop-up goes round inside it, as in any dialog box. Without this, Tab after the last button
+	 * sends the keyboard out of the pop-up, to the page behind it, and the keys stop working.
+	 */
+	private tabTrap(e: KeyboardEvent): boolean {
+		if (e.key !== "Tab" || e.ctrlKey) return false;
+		const doc = (e.target as HTMLElement).doc;
+		if (overlayOpen(doc, ".menu, .suggestion-container")) return false;
+		const modals = Array.from(doc.body.querySelectorAll<HTMLElement>(".modal-container")).filter(overlay);
+		const top = modals[modals.length - 1];
+		if (!top) return false;
+		const box = top.querySelector<HTMLElement>(".modal") ?? top;
+		const stops = Array.from(box.querySelectorAll<HTMLElement>("button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1']), [contenteditable='true']")).filter(
+			(el) => !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0,
+		);
+		if (!stops.length) return false;
+		const at = stops.indexOf(doc.activeElement as HTMLElement);
+		let next: HTMLElement | undefined;
+		if (at < 0) next = e.shiftKey ? stops[stops.length - 1] : stops[0];
+		else if (!e.shiftKey && at === stops.length - 1) next = stops[0];
+		else if (e.shiftKey && at === 0) next = stops[stops.length - 1];
+		if (!next) return false;
+		e.preventDefault();
+		next.focus();
+		return true;
+	}
+
 	private onPageKey(e: KeyboardEvent) {
 		if (this.dispatching || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
 		if (this.menuKey(e) || this.suggestKey(e)) return;
@@ -1192,6 +1229,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		}
 		if (e.ctrlKey && !SETTINGS_CTRL_KEYS.includes(e.key)) return;
 		if (!this.settings.settingsKeys) return;
+		if (this.tabTrap(e)) return;
 		const el = e.target as HTMLElement;
 		const doc = el.doc;
 		// Pop-up lists (the command palette, link suggestions) and menus keep their own keys.

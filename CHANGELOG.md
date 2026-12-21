@@ -1,5 +1,10 @@
 # What's new
 
+## 1.8.2 (21 Dec 2026)
+
+- `Tab` in a pop-up now goes round inside the pop-up. Before, `Tab` after the last button sent the keyboard out of the pop-up, and the keys stopped working.
+- In a pick list with no `Tab` of its own, such as **Start what?** in Hours, `Tab` now leaves the text box. Then `j`, `k`, `gg`, `G` and `Enter` work, as in the command palette.
+
 ## 1.8.1 (21 Dec 2026)
 
 - In a small pop-up with only one line of buttons, such as **Never mind** and **Create** in Calendar Plus, `j` and `k` now move between the buttons too, as `l` and `h` do.
