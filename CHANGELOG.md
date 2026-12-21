@@ -1,5 +1,10 @@
 # What's new
 
+## 1.8.1 (21 Dec 2026)
+
+- In a small pop-up with only one line of buttons, such as **Never mind** and **Create** in Calendar Plus, `j` and `k` now move between the buttons too, as `l` and `h` do.
+- When `Tab` moves the keyboard to another button, the ring moves with it. Before, the ring could stay on one button while `Enter` used another.
+
 ## 1.8.0 (19 Dec 2026)
 
 - `f` + a letter, `;` and `,` now find the right button in a line of buttons, such as the chips in Clips' Filter pop-up. Before, they could land on the button under your cursor or not move at all.

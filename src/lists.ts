@@ -388,6 +388,23 @@ function inStop(stop: Element, el: Element | null): boolean {
 	return (lineOf.get(stop) ?? [stop]).some((m) => m === el || m.contains(el));
 }
 
+/**
+ * The keyboard moved by itself (Tab, or the page moved it): the ring goes with it, so the ring never
+ * marks one button while Enter would use another. Outside the ring's own place, nothing changes.
+ */
+export function ringFollows(target: Element | null) {
+	if (!ringEl || !target || target === ringEl || !ringEl.isConnected || !("addClass" in target)) return;
+	const el = target as HTMLElement;
+	const place = ringEl.closest(".modal, .workspace-leaf-content, .vertical-tab-content-container");
+	if (!place?.contains(el)) return;
+	ringEl.removeClass(RING);
+	ringEl = null;
+	if (el.matches("button, a[href], select, [role='button'], input[type='checkbox'], .clickable-icon")) {
+		ringEl = el;
+		el.addClass(RING);
+	}
+}
+
 /** Remove the ring from the page, for unload. */
 export function clearRing() {
 	ringEl?.removeClass(RING);

@@ -4,7 +4,7 @@ import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notic
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
 import { pageActions } from "./page";
-import { activate, bringIntoView, clearPicked, clearRing, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
+import { activate, bringIntoView, clearPicked, clearRing, ringFollows, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 import { centerLine, MIDDLE_CLASS, middleLine } from "./writing";
@@ -1178,6 +1178,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (!doc || this.listening.has(doc)) return;
 		this.listening.add(doc);
 		this.registerDomEvent(doc, "keydown", (e) => this.onPageKey(e), { capture: true });
+		this.registerDomEvent(doc, "focusin", (e) => ringFollows(e.target as Element | null));
 	}
 
 	/** Keys in the Settings window and in pop-up windows (modals), in any of Obsidian's windows. */

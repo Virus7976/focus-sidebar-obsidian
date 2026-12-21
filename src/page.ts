@@ -1,6 +1,6 @@
 // What a plugin page or pop-up can ask for with attributes: a grid that j k h l move through as you see it,
 // tabs for H and L, and a back button for q. See README, "For plugin authors".
-import { stepInRow, type StopList } from "./lists";
+import { onLine, stepInRow, type StopList } from "./lists";
 import type { Actions } from "./motions";
 
 const GRID = "[data-sidebar-jump-grid]";
@@ -68,6 +68,14 @@ export function pageActions(list: StopList, box: HTMLElement, madeFocusable: Set
 		left: () => side(-1),
 		right: () => side(1),
 		vertical: (by) => {
+			// Only one line of buttons (Cancel and OK in a small pop-up): j and k move along it too.
+			const rows = list.rows();
+			const only = rows.length === 1 ? rows[0] : undefined;
+			if (only && onLine(only)) {
+				for (let i = 0; i < Math.abs(by); i++) if (!stepInRow(only, by > 0 ? 1 : -1, madeFocusable)) break;
+				list.current(list.rows());
+				return true;
+			}
 			let moved = false;
 			for (let i = 0; i < Math.abs(by); i++) {
 				if (!gridMove(list, by > 0 ? "down" : "up")) break;
