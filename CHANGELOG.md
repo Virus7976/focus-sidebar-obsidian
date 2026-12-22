@@ -1,5 +1,11 @@
 # What's new
 
+## 1.8.3 (22 Dec 2026)
+
+- Fixed: after you turned the plugin on or updated it from the Settings window, the Vim keys did not work in pop-ups until you restarted Obsidian. In new versions of Obsidian, Settings is a window of its own, and the plugin listened there and not in the main window.
+- The keys now also work in pop-ups that open in a pop-out window.
+- The ring now always shows in your highlight colour, also in plugins with a focus ring of their own, such as Hours.
+
 ## 1.8.2 (21 Dec 2026)
 
 - `Tab` in a pop-up now goes round inside the pop-up. Before, `Tab` after the last button sent the keyboard out of the pop-up, and the keys stopped working.

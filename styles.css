@@ -106,16 +106,18 @@ body:not(.is-phone) .mod-sidedock .workspace-leaf-content:focus-within .tree-ite
 	white-space: nowrap;
 }
 
-/* The row, button or control the Vim keys moved to, in Settings, pop-ups and plugin panes. */
-.sidebar-jump-stop:focus,
-.sidebar-jump-stop:focus-within {
+/* The row, button or control the Vim keys moved to, in Settings, pop-ups and plugin panes.
+   The class is there three times so a plugin's own focus ring (Hours) does not cover this one. */
+.sidebar-jump-stop.sidebar-jump-stop.sidebar-jump-stop:focus,
+.sidebar-jump-stop.sidebar-jump-stop.sidebar-jump-stop:focus-within {
 	outline: none;
 	box-shadow: 0 0 0 2px var(--sidebar-jump-color, #8a5cf5);
 	border-radius: var(--radius-s);
 }
 
 /* A button on a row picked with l and h. */
-.sidebar-jump-control {
+.sidebar-jump-control.sidebar-jump-control.sidebar-jump-control {
+	box-shadow: none;
 	outline: 2px solid var(--sidebar-jump-color, #8a5cf5);
 	outline-offset: 2px;
 	border-radius: var(--radius-s);

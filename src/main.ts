@@ -182,7 +182,12 @@ export default class SidebarJumpPlugin extends Plugin {
 		});
 		this.registerEditorExtension(middleLine(() => this.settings.middleLine));
 		// A new pop-out window gets the colour and the writing-line room too.
-		this.registerEvent(this.app.workspace.on("window-open", () => this.applyColor()));
+		this.registerEvent(
+			this.app.workspace.on("window-open", (_, win) => {
+				this.applyColor();
+				this.listenIn(win.document);
+			}),
+		);
 
 		this.registerEvent(
 			this.app.workspace.on("active-leaf-change", (leaf) => {
@@ -209,7 +214,7 @@ export default class SidebarJumpPlugin extends Plugin {
 				else if (performance.now() > this.keepSpotUntil) this.spot = null;
 			}),
 		);
-		this.registerDomEvent(activeDocument, "keydown", (e) => this.onKey(e));
+		this.registerDomEvent(this.mainDoc(), "keydown", (e) => this.onKey(e));
 		// The side pane that had the keyboard last; cleared when anything else gets it.
 		this.registerDomEvent(window, "focusin", (e) => {
 			const t = e.target as HTMLElement | null;
@@ -226,7 +231,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		// Side pane keys first, before other plugins can stop them.
 		this.registerDomEvent(window, "keydown", (e) => this.watchKey(e), { capture: true });
 		this.guardNotePlace();
-		this.watchOverlays();
+		for (const doc of this.windowDocs()) this.listenIn(doc);
 		this.watchSettings();
 		this.app.workspace.onLayoutReady(() => void this.whatsNewAfterUpdate());
 	}
@@ -255,14 +260,22 @@ export default class SidebarJumpPlugin extends Plugin {
 		clearRing();
 		clearPicked();
 		this.setCursor(null);
-		activeDocument.querySelectorAll(`.${FLASH}, .${TAB_FLASH}, .${HERE}`).forEach((el) => el.removeClasses([FLASH, TAB_FLASH, HERE]));
+		this.mainDoc().querySelectorAll(`.${FLASH}, .${TAB_FLASH}, .${HERE}`).forEach((el) => el.removeClasses([FLASH, TAB_FLASH, HERE]));
 		for (const el of this.madeFocusable) el.removeAttribute("tabindex");
 		this.madeFocusable.clear();
 	}
 
+	/**
+	 * The page of the main window. Not activeDocument: that is the window you are in, and when you turn the
+	 * plugin on or update it, that is the Settings window. The main window then got no keys until a restart.
+	 */
+	private mainDoc(): Document {
+		return this.app.workspace.containerEl.doc;
+	}
+
 	/** The page of every open window: the main one and each pop-out. */
 	private windowDocs(): Document[] {
-		const docs = new Set<Document>([this.app.workspace.containerEl.doc]);
+		const docs = new Set<Document>([this.mainDoc()]);
 		this.app.workspace.iterateAllLeaves((l) => docs.add(l.view.containerEl.doc));
 		return [...docs];
 	}
@@ -436,7 +449,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	 * undone: a command that moved the cursor on purpose is left alone.
 	 */
 	private guardNotePlace() {
-		const doc = activeDocument;
+		const doc = this.mainDoc();
 		const editorOf = (el: EventTarget | null): EditorView | null => {
 			if (!(el instanceof HTMLElement) || !el.hasClass("cm-content")) return null;
 			let found: EditorView | null = null;
@@ -550,7 +563,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	 * So note when one closes: an Escape that closed a menu must not also jump away.
 	 * Only the page's direct children are watched; menus and modals are added there.
 	 */
-	private watchOverlays() {
+	private watchOverlays(doc: Document) {
 		const observer = new MutationObserver((records) => {
 			for (const r of records) {
 				for (const node of Array.from(r.addedNodes)) {
@@ -561,7 +574,7 @@ export default class SidebarJumpPlugin extends Plugin {
 				}
 			}
 		});
-		observer.observe(activeDocument.body, { childList: true });
+		observer.observe(doc.body, { childList: true });
 		this.register(() => observer.disconnect());
 	}
 
@@ -1145,7 +1158,6 @@ export default class SidebarJumpPlugin extends Plugin {
 			const handlers = [...CTRL_KEYS, "o", "i"].map((key) => scope.register(["Ctrl"], key, () => (this.settings.settingsKeys ? undefined : true)));
 			this.register(() => handlers.forEach((h) => scope.unregister(h)));
 		}
-		this.listenIn(activeDocument);
 		// Settings already open (the plugin was just turned on or updated from them): listen there now.
 		if (setting.modalEl?.isConnected) this.listenIn(setting.modalEl.doc);
 
@@ -1187,6 +1199,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	private listenIn(doc: Document | undefined) {
 		if (!doc || this.listening.has(doc)) return;
 		this.listening.add(doc);
+		this.watchOverlays(doc);
 		this.registerDomEvent(doc, "keydown", (e) => this.onPageKey(e), { capture: true });
 		this.registerDomEvent(doc, "focusin", (e) => ringFollows(e.target as Element | null));
 	}
