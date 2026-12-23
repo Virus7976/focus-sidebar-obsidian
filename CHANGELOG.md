@@ -1,5 +1,9 @@
 # What's new
 
+## 1.8.6 (22 Dec 2026)
+
+- With panes side by side, such as a note and Clips, `Alt + Shift + L` and `Alt + Shift + H` now go one pane right or left, and then into the side bar. Before, they jumped over the pane next to you. To go straight into the side bar as before, turn off **Go through panes side by side** in the settings, or use the **Focus left side bar** and **Focus right side bar** commands.
+
 ## 1.8.5 (22 Dec 2026)
 
 - Fixed: the cursor jumped to the top of the note while you typed, or while you were in another tab. This came when a plugin, Sync or another program changed the note in two places at once, such as a date in the properties and a row in a table. Obsidian then moved your cursor to the first change. Now the cursor stays on its line.

@@ -18,6 +18,8 @@ export interface SidebarJumpSettings {
 	/** Open a note again at the place you left it, not at its top. */
 	rememberPlace: boolean;
 	collapseOnReturn: boolean;
+	/** With panes side by side, the toggle keys go to the next pane first, then to the side bar. */
+	stepPanes: boolean;
 	flash: boolean;
 	showWhatsNew: boolean;
 	/** purple: Obsidian's purple. accent: the theme's accent. custom: customColor. */
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: SidebarJumpSettings = {
 	middleLine: false,
 	rememberPlace: true,
 	collapseOnReturn: false,
+	stepPanes: true,
 	flash: true,
 	showWhatsNew: true,
 	highlight: "purple",
@@ -83,6 +86,11 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 						"Escape goes back",
 						"In a side bar, Escape takes you back to your note. In a text box, the first Escape leaves the box and the next one goes back.",
 						"escapeReturns",
+					),
+					toggle(
+						"Go through panes side by side",
+						"With two or more panes side by side, the two toggle keys go one pane left or right, then into the side bar. Off: they go straight into the side bar. The Focus side bar commands always go straight.",
+						"stepPanes",
 					),
 					toggle("Close the side bar on return", "If the side bar was closed before you jumped in, close it again when you go back.", "collapseOnReturn"),
 					toggle("Flash the pane when you jump in", "A short flash shows which side bar pane has the keyboard. It fades at once.", "flash"),

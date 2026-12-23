@@ -435,20 +435,53 @@ export default class SidebarJumpPlugin extends Plugin {
 	/**
 	 * Left and right, with the note in the middle: from the note, Alt+Shift+H goes into the left side bar
 	 * and Alt+Shift+L into the right one. From a side bar, the key toward the note goes back to it.
-	 * The same key again in a side bar also goes back.
+	 * The same key again in a side bar also goes back. With panes side by side, each press goes one pane on.
 	 */
 	async toggle(side: Side) {
 		const leaf = this.focusedSideLeaf();
-		if (leaf && this.sideOf(leaf)) this.goBack();
+		const from = leaf && this.sideOf(leaf);
+		const next = this.settings.stepPanes && from !== side ? this.nextPane(side, from ? null : this.activeLeaf()) : null;
+		if (next) {
+			this.goBack(next);
+			this.flash(next);
+		} else if (from) this.goBack();
 		else await this.focusSide(side);
 	}
 
-	goBack() {
+	/**
+	 * The pane beside `from` on that side, or null when `from` is the last one there. Without `from`, you
+	 * come from a side bar: the pane closest to it. Of two panes one above the other, the one used last.
+	 */
+	private nextPane(to: Side, from: WorkspaceLeaf | null): WorkspaceLeaf | null {
+		const doc = from?.view.containerEl.doc ?? this.mainDoc();
+		const boxOf = (l: WorkspaceLeaf) => l.view.containerEl.getBoundingClientRect();
+		const groupOf = (l: WorkspaceLeaf) => l.view.containerEl.closest(".workspace-tabs");
+		// How far a pane is, going that way. Less than nothing: it is on the other side, or above or below.
+		const a = from && boxOf(from);
+		const far = (l: WorkspaceLeaf) => {
+			const b = boxOf(l);
+			if (to === "right") return a ? b.left - a.right : b.left;
+			return a ? a.left - b.right : -b.right;
+		};
+		let best: WorkspaceLeaf | null = null;
+		const usedAt = (l: WorkspaceLeaf) => (l as unknown as { activeTime?: number }).activeTime ?? 0;
+		this.app.workspace.iterateRootLeaves((l) => {
+			const el = l.view.containerEl;
+			if (l === from || el.doc !== doc || !el.isShown()) return;
+			if (from && (groupOf(l) === groupOf(from) || far(l) < -2)) return;
+			const closer = best ? far(best) - far(l) : Infinity;
+			if (closer > 2 || (closer > -2 && best && usedAt(l) > usedAt(best))) best = l;
+		});
+		return best;
+	}
+
+	/** Back to the place you left, or to the pane `to`. */
+	goBack(to?: WorkspaceLeaf) {
 		const ws = this.app.workspace;
 		const spot = this.spot;
 		let alive = false;
 		if (spot) ws.iterateAllLeaves((l) => (alive ||= l === spot.leaf));
-		const leaf = spot && alive ? spot.leaf : ws.getMostRecentLeaf();
+		const leaf = to ?? (spot && alive ? spot.leaf : ws.getMostRecentLeaf());
 		this.setCursor(null);
 		this.leaveSide();
 		if (this.opened && this.settings.collapseOnReturn) this.split(this.opened).collapse();

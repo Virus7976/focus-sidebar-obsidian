@@ -23,6 +23,8 @@ Obsidian can open a side bar, but it cannot take you back to where you were. Thi
 
 `Alt + Shift + L` jumps into the right side bar. The two keys move left and right, with your note in the middle: from the right side bar, `Alt + Shift + H` goes back to the note. In the outline, the heading you are in is marked. Pick another heading and press `Enter` to go there.
 
+With panes side by side, each press goes one pane left or right, then into the side bar.
+
 ![Alt+Shift+L jumps into the outline, j moves to another heading, Enter goes to it](https://raw.githubusercontent.com/Virus7976/focus-sidebar-obsidian/main/docs/outline.gif)
 
 ## How it differs from Focus Sidebar
@@ -163,6 +165,7 @@ To open the right-click menu with the keyboard:
 | Keep the writing line in the middle | Off | In the note you write in: as you type or move with the keyboard, the note scrolls so your line stays in the middle of the screen, like a typewriter. A mouse click leaves the page where it is. |
 | Remember my place in each note | On | When you open a note again, the cursor is where you left it, not at the top. Obsidian puts it at the top when another note was open in the same tab. Your places are kept until you close Obsidian. A link to a heading still goes to that heading. |
 | Search boxes take the cursor | Off | Off: when Settings or a tab opens, the cursor goes to the list. On: Obsidian puts it in the search box. |
+| Go through panes side by side | On | With two or more panes side by side, the two toggle keys go one pane left or right, then into the side bar. Off: they go straight into the side bar. The **Focus side bar** commands always go straight. |
 | Close the side bar on return | Off | If the side bar was closed before you jumped in, close it again when you go back. |
 | Flash the pane when you jump in | On | A short flash shows which pane has the keyboard, and its tab lights up, when you jump in, switch tabs or click a side bar tab. It fades at once and does not stay. |
 | Highlight colour | Obsidian purple | The colour of the flash and of the ring on the row you are on: Obsidian purple, your theme's accent colour, or any colour you pick. |
