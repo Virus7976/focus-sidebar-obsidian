@@ -6,6 +6,7 @@ import { HelpModal } from "./help";
 import { pageActions } from "./page";
 import { activate, bringIntoView, clearPicked, clearRing, ringFollows, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
+import { NotePlaces } from "./place";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 import { centerLine, MIDDLE_CLASS, middleLine } from "./writing";
 
@@ -135,6 +136,8 @@ export default class SidebarJumpPlugin extends Plugin {
 	private tabHistory = { ids: [] as string[], at: -1, moving: false };
 	/** After a menu closes, Obsidian may briefly make the note active; keep the saved spot until then. */
 	private keepSpotUntil = 0;
+	/** Your place in each note. */
+	private places!: NotePlaces;
 	/** Side pane key scopes that hold Ctrl+d/u/f/b for the Vim keys; given back on unload. */
 	private claimed = new Map<Scope, { handlers: KeymapEventHandler[]; view: View | null }>();
 	/** Pages (the main window, a Settings window) already listened to. */
@@ -230,7 +233,8 @@ export default class SidebarJumpPlugin extends Plugin {
 		}, { capture: true });
 		// Side pane keys first, before other plugins can stop them.
 		this.registerDomEvent(window, "keydown", (e) => this.watchKey(e), { capture: true });
-		this.guardNotePlace();
+		this.places = new NotePlaces(this.app.workspace, cmOf, () => this.settings.rememberPlace, fixDomCursor);
+		this.registerEvent(this.app.workspace.on("file-open", (file) => this.places.onFileOpen(file)));
 		for (const doc of this.windowDocs()) this.listenIn(doc);
 		this.watchSettings();
 		this.app.workspace.onLayoutReady(() => void this.whatsNewAfterUpdate());
@@ -436,60 +440,6 @@ export default class SidebarJumpPlugin extends Plugin {
 		const leaf = this.focusedSideLeaf();
 		if (leaf && this.sideOf(leaf)) this.goBack();
 		else await this.focusSide(side);
-	}
-
-	/** Where each note's cursor and scroll were when it last lost the keyboard. */
-	private lastPlace = new WeakMap<EditorView, { doc: unknown; anchor: number; head: number; scroll: number }>();
-	/** When you last pressed the mouse, on the event clock: a click may move the cursor on purpose. */
-	private pointerAt = -Infinity;
-
-	/**
-	 * A note must never jump to its top when it gets the keyboard back, by any path (going back, Alt+Tab,
-	 * another plugin's button). Without a click, the cursor and scroll it had stay. Only a jump to the top is
-	 * undone: a command that moved the cursor on purpose is left alone.
-	 */
-	private guardNotePlace() {
-		const doc = this.mainDoc();
-		const editorOf = (el: EventTarget | null): EditorView | null => {
-			if (!(el instanceof HTMLElement) || !el.hasClass("cm-content")) return null;
-			let found: EditorView | null = null;
-			this.app.workspace.iterateAllLeaves((l) => {
-				const cm = l.view instanceof MarkdownView ? cmOf(l.view) : null;
-				if (cm && cm.contentDOM === el) found = cm;
-			});
-			return found;
-		};
-		this.registerDomEvent(doc, "pointerdown", (e) => (this.pointerAt = e.timeStamp), { capture: true });
-		this.registerDomEvent(doc, "focusout", (e) => {
-			const cm = editorOf(e.target);
-			if (cm) this.lastPlace.set(cm, { doc: cm.state.doc, anchor: cm.state.selection.main.anchor, head: cm.state.selection.main.head, scroll: cm.scrollDOM.scrollTop });
-		}, { capture: true });
-		this.registerDomEvent(doc, "focusin", (e) => {
-			if (e.timeStamp - this.pointerAt < 600) return;
-			const cm = editorOf(e.target);
-			if (cm) this.keepPlace(cm);
-		}, { capture: true });
-	}
-
-	/** Puts back a note's place if it jumped to the top, now and a little later (the editor draws late). */
-	private keepPlace(cm: EditorView) {
-		const was = this.lastPlace.get(cm);
-		const fix = () => {
-			if (!cm.hasFocus || this.pointerAt > startedAt) return;
-			const text = cm.state.doc.toString();
-			// The top: the start of the note, or of its text under the properties.
-			const fm = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(\r?\n|$)/.exec(text);
-			const top = fm ? fm[0].length : 0;
-			const main = cm.state.selection.main;
-			if (was && was.doc === cm.state.doc && main.empty && main.head <= top && was.head > top) {
-				cm.dispatch({ selection: { anchor: was.anchor, head: was.head } });
-			}
-			if (was && was.doc === cm.state.doc && was.scroll > 50 && cm.scrollDOM.scrollTop < 5) cm.scrollDOM.scrollTop = was.scroll;
-			fixDomCursor(cm);
-		};
-		const startedAt = performance.now();
-		fix();
-		for (const ms of [50, 200, 500]) window.setTimeout(fix, ms);
 	}
 
 	goBack() {
@@ -1200,6 +1150,12 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (!doc || this.listening.has(doc)) return;
 		this.listening.add(doc);
 		this.watchOverlays(doc);
+		// First, and in the capture phase: the key can open another note.
+		this.registerDomEvent(doc, "keydown", () => this.places.onKeydown(), { capture: true });
+		this.registerDomEvent(doc, "keyup", () => this.places.saveActive(), { capture: true });
+		this.registerDomEvent(doc, "pointerdown", (e) => this.places.onPointerdown(e), { capture: true });
+		this.registerDomEvent(doc, "focusout", (e) => this.places.onFocusout(e.target), { capture: true });
+		this.registerDomEvent(doc, "focusin", (e) => this.places.onFocusin(e.target), { capture: true });
 		this.registerDomEvent(doc, "keydown", (e) => this.onPageKey(e), { capture: true });
 		this.registerDomEvent(doc, "focusin", (e) => ringFollows(e.target as Element | null));
 	}

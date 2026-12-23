@@ -161,6 +161,7 @@ To open the right-click menu with the keyboard:
 | Vim keys in Settings, pop-ups and plugin pages | On | The keys in Settings, in pop-up windows and in pages that plugins make. |
 | Keep the cursor in the middle | Off | When a key moves the cursor, the list scrolls smoothly so the row stays in the middle of the pane, like Vim's `scrolloff`. Works in the file list, the outline, plugin side lists, Settings and pop-ups. Not in panes that move with their own arrow keys (such as Notebook Navigator). |
 | Keep the writing line in the middle | Off | In the note you write in: as you type or move with the keyboard, the note scrolls so your line stays in the middle of the screen, like a typewriter. A mouse click leaves the page where it is. |
+| Remember my place in each note | On | When you open a note again, the cursor is where you left it, not at the top. Obsidian puts it at the top when another note was open in the same tab. Your places are kept until you close Obsidian. A link to a heading still goes to that heading. |
 | Search boxes take the cursor | Off | Off: when Settings or a tab opens, the cursor goes to the list. On: Obsidian puts it in the search box. |
 | Close the side bar on return | Off | If the side bar was closed before you jumped in, close it again when you go back. |
 | Flash the pane when you jump in | On | A short flash shows which pane has the keyboard, and its tab lights up, when you jump in, switch tabs or click a side bar tab. It fades at once and does not stay. |

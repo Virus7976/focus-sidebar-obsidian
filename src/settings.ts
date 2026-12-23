@@ -15,6 +15,8 @@ export interface SidebarJumpSettings {
 	centerCursor: boolean;
 	/** In the note you write in: keep the cursor line in the middle of the screen (typewriter scrolling). */
 	middleLine: boolean;
+	/** Open a note again at the place you left it, not at its top. */
+	rememberPlace: boolean;
 	collapseOnReturn: boolean;
 	flash: boolean;
 	showWhatsNew: boolean;
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: SidebarJumpSettings = {
 	explainKeys: false,
 	centerCursor: false,
 	middleLine: false,
+	rememberPlace: true,
 	collapseOnReturn: false,
 	flash: true,
 	showWhatsNew: true,
@@ -153,6 +156,11 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 										"Keep the writing line in the middle",
 										"In the note you write in: as you type or move the cursor with the keyboard, the note scrolls so your line stays in the middle of the screen. A mouse click leaves the page where it is. To turn it on and off with a key, give the command \"Toggle: keep the writing line in the middle\" a hotkey.",
 										"middleLine",
+									),
+									toggle(
+										"Remember my place in each note",
+										"When you open a note again, the cursor is where you left it, not at the top. Your places are kept until you close Obsidian. A link to a heading still goes to that heading.",
+										"rememberPlace",
 									),
 									toggle(
 										"Search boxes take the cursor",

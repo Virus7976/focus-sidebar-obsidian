@@ -1,5 +1,10 @@
 # What's new
 
+## 1.8.4 (22 Dec 2026)
+
+- When you open a note again, the cursor is where you left it. Before, Obsidian put it at the top of the note when another note was open in the same tab, or when you had closed the tab. A link to a heading still goes to that heading. To turn this off: **Remember my place in each note** in the settings.
+- When you click a tab, or when another plugin changed the note in the meantime (a "last edited" date, for example), the note now also keeps its place.
+
 ## 1.8.3 (22 Dec 2026)
 
 - Fixed: after you turned the plugin on or updated it from the Settings window, the Vim keys did not work in pop-ups until you restarted Obsidian. In new versions of Obsidian, Settings is a window of its own, and the plugin listened there and not in the main window.
