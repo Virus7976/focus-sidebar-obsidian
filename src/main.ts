@@ -6,7 +6,7 @@ import { HelpModal } from "./help";
 import { pageActions } from "./page";
 import { activate, bringIntoView, clearPicked, clearRing, ringFollows, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
-import { NotePlaces } from "./place";
+import { keepCursor, NotePlaces } from "./place";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 import { centerLine, MIDDLE_CLASS, middleLine } from "./writing";
 
@@ -183,6 +183,7 @@ export default class SidebarJumpPlugin extends Plugin {
 				new Notice(this.settings.middleLine ? "The line you write on stays in the middle" : "The writing line moves freely");
 			},
 		});
+		this.registerEditorExtension(keepCursor());
 		this.registerEditorExtension(middleLine(() => this.settings.middleLine));
 		// A new pop-out window gets the colour and the writing-line room too.
 		this.registerEvent(

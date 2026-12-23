@@ -1,5 +1,9 @@
 # What's new
 
+## 1.8.5 (22 Dec 2026)
+
+- Fixed: the cursor jumped to the top of the note while you typed, or while you were in another tab. This came when a plugin, Sync or another program changed the note in two places at once, such as a date in the properties and a row in a table. Obsidian then moved your cursor to the first change. Now the cursor stays on its line.
+
 ## 1.8.4 (22 Dec 2026)
 
 - When you open a note again, the cursor is where you left it. Before, Obsidian put it at the top of the note when another note was open in the same tab, or when you had closed the tab. A link to a heading still goes to that heading. To turn this off: **Remember my place in each note** in the settings.

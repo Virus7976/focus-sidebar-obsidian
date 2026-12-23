@@ -1,3 +1,4 @@
+import { EditorState, type Extension, type Text } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { MarkdownView, type TFile, type Workspace } from "obsidian";
 
@@ -133,4 +134,62 @@ export class NotePlaces {
 		}
 		if (was.doc === doc && was.scroll > 50 && cm.scrollDOM.scrollTop < 5) cm.scrollDOM.scrollTop = was.scroll;
 	}
+}
+
+/** How many lines around the cursor tell where it was, and how far its line can have moved. */
+const AROUND = 8;
+const FAR = 200;
+
+/** Where the line at `pos` is in the new text, found by the lines around it. Null when it is not clear. */
+function samePlace(was: Text, now: Text, pos: number): number | null {
+	const line = was.lineAt(pos);
+	const near: [offset: number, text: string][] = [];
+	for (let k = -AROUND; k <= AROUND; k++) {
+		const n = line.number + k;
+		if (n < 1 || n > was.lines) continue;
+		const text = was.line(n).text;
+		if (text.trim()) near.push([n, text]);
+	}
+	let best = 0;
+	let by = 0;
+	const score = (shift: number) => {
+		let same = 0;
+		// Your own line counts double: with equal lines around, it decides.
+		for (const [n, text] of near) if (n + shift >= 1 && n + shift <= now.lines && now.line(n + shift).text === text) same += n === line.number ? 2 : 1;
+		if (same > best) {
+			best = same;
+			by = shift;
+		}
+	};
+	// The smallest move first: it wins when two places fit as well.
+	for (let d = 0; d <= FAR; d++) {
+		score(d);
+		if (d) score(-d);
+	}
+	// Fewer than half of the lines are there: another text, not this one with a change.
+	if (!best || best * 2 < near.length) return null;
+	const to = now.line(Math.max(1, Math.min(line.number + by, now.lines)));
+	return Math.min(to.from + pos - line.from, to.to);
+}
+
+/**
+ * Keeps the cursor on its line when something else writes to the note: a plugin, Sync, another program.
+ * Obsidian then replaces all text from the first change to the last one. With a change in the properties
+ * and one lower down (a date and a history table), your line is inside that, and the cursor went to the
+ * first change: the top of the note, also while you typed.
+ */
+export function keepCursor(): Extension {
+	return EditorState.transactionFilter.of((tr) => {
+		if (!tr.docChanged || tr.selection || !tr.isUserEvent("set")) return tr;
+		const { anchor, head } = tr.startState.selection.main;
+		let inside = false;
+		tr.changes.iterChangedRanges((from, to) => {
+			if ((from < head && head < to) || (from < anchor && anchor < to)) inside = true;
+		});
+		if (!inside) return tr;
+		const was = tr.startState.doc;
+		const h = samePlace(was, tr.newDoc, head);
+		const a = anchor === head ? h : samePlace(was, tr.newDoc, anchor);
+		return h === null || a === null ? tr : [tr, { selection: { anchor: a, head: h }, sequential: true }];
+	});
 }
