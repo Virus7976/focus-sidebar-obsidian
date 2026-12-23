@@ -1,11 +1,12 @@
 import type { StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, View, WorkspaceLeaf } from "obsidian";
+import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, TFolder, View, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
 import { pageActions } from "./page";
 import { activate, bringIntoView, clearPicked, clearRing, ringFollows, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
+import { FolderModal, PaneModal } from "./pickers";
 import { keepCursor, NotePlaces } from "./place";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 import { centerLine, MIDDLE_CLASS, middleLine } from "./writing";
@@ -162,6 +163,18 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.addCommand({ id: "toggle-left", name: "Toggle focus: left side bar / back", callback: () => void this.toggle("left") });
 		this.addCommand({ id: "toggle-right", name: "Toggle focus: right side bar / back", callback: () => void this.toggle("right") });
 		this.addCommand({ id: "go-back", name: "Go back to where I was", callback: () => this.goBack() });
+		this.addCommand({ id: "pick-pane", name: "Jump to a side bar pane", callback: () => this.pickPane() });
+		this.addCommand({ id: "pick-folder", name: "Jump to a folder in the file list", callback: () => this.pickFolder() });
+		this.addCommand({
+			id: "reveal-note",
+			name: "Jump to this note in the file list",
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				if (!file) return false;
+				if (!checking) void this.revealInList(file.path);
+				return true;
+			},
+		});
 		this.addCommand({
 			id: "toggle-center",
 			name: "Toggle: keep the cursor in the middle",
@@ -368,6 +381,59 @@ export default class SidebarJumpPlugin extends Plugin {
 			}
 		}
 		this.spot = spot;
+	}
+
+	/** Every pane in both side bars, for the pane picker. */
+	private pickPane() {
+		this.saveSpot();
+		const panes = (["left", "right"] as const).flatMap((side) => this.sideLeaves(side).map((leaf) => ({ leaf, side })));
+		if (!panes.length) {
+			new Notice("The side bars have no tabs.");
+			return;
+		}
+		new PaneModal(this.app, panes, (p) => void this.jumpTo(p.leaf, p.side)).open();
+	}
+
+	private pickFolder() {
+		this.saveSpot();
+		new FolderModal(this.app, (f) => void this.revealInList(f.path)).open();
+	}
+
+	/** Into the file list, on this file or folder. A folder opens, so you see what is in it. */
+	private async revealInList(path: string) {
+		const leaf = this.app.workspace.getLeavesOfType("file-explorer")[0];
+		const target = this.app.vault.getAbstractFileByPath(path);
+		if (!leaf || !target) {
+			new Notice(leaf ? "That is gone." : "The file list is closed. Open it from the ribbon or the command palette.");
+			return;
+		}
+		const side = this.sideOf(leaf);
+		await this.jumpTo(leaf, side, () => {
+			const view = leaf.view as unknown as { revealInFolder?(f: unknown): void; fileItems?: Record<string, TreeItem & { setCollapsed?(c: boolean): void }>; tree?: Tree };
+			view.revealInFolder?.(target);
+			const item = view.fileItems?.[path];
+			if (target instanceof TFolder) item?.setCollapsed?.(false);
+			if (item) view.tree?.setFocusedItem?.(item);
+		});
+	}
+
+	/** Into one pane, remembering where you were, so Escape goes back there. */
+	private async jumpTo(leaf: WorkspaceLeaf, side: Side | null, mark?: () => void) {
+		this.saveSpot();
+		if (side) {
+			const split = this.split(side);
+			if (split.collapsed) {
+				split.expand();
+				this.opened = side;
+			}
+		}
+		await this.app.workspace.revealLeaf(leaf);
+		this.app.workspace.setActiveLeaf(leaf, { focus: true });
+		this.claimCtrlKeys(leaf);
+		this.focusInside(leaf);
+		if (mark) mark();
+		else this.markStart(leaf);
+		this.flash(leaf);
 	}
 
 	async focusSide(side: Side) {
@@ -975,6 +1041,8 @@ export default class SidebarJumpPlugin extends Plugin {
 			},
 			tab: (by, to) => void this.cycleTab(leaf, by, to),
 			back: () => this.goBack(),
+			panes: () => this.pickPane(),
+			folders: () => this.pickFolder(),
 			search: () => this.focusSearch(container),
 			rename: () => {
 				if (!tree?.handleRenameFocusedItem || leaf.view.getViewType() !== "file-explorer") return false;

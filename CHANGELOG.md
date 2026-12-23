@@ -1,5 +1,12 @@
 # What's new
 
+## Not released yet
+
+- **Jump to a side bar pane**: type part of a pane's name, such as Clips, Reel, Spaced Writing or Outline, and the keyboard goes there. `Escape` goes back to your note as always. In a side bar: `gp`.
+- **Jump to a folder in the file list**: type part of a folder's name. The folder opens in the file list with the keyboard on it. The folders the Obsi phone apps write to come first. In a side bar: `gf`.
+- **Jump to this note in the file list**: the open note, marked in the file list, with its folders opened.
+- Give each of them a hotkey in **Settings → Hotkeys**.
+
 ## 1.8.6 (22 Dec 2026)
 
 - With panes side by side, such as a note and Clips, `Alt + Shift + L` and `Alt + Shift + H` now go one pane right or left, and then into the side bar. Before, they jumped over the pane next to you. To go straight into the side bar as before, turn off **Go through panes side by side** in the settings, or use the **Focus left side bar** and **Focus right side bar** commands.

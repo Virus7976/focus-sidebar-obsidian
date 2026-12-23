@@ -27,6 +27,10 @@ export interface Actions {
 	scroll?(px: number): void;
 	/** :, as in vim's command line: Obsidian's command palette. */
 	commands?(): void;
+	/** gp: pick a side bar pane by typing. */
+	panes?(): void;
+	/** gf: pick a folder by typing. */
+	folders?(): void;
 	/** yy: the text to copy for a row (a file's path). Missing: the row's name. */
 	copyText?(row: Element): string | null;
 }
@@ -170,7 +174,7 @@ export class Motions {
 				act.commands();
 				return true;
 			case "g":
-				return this.wait("g", "g  then g, i, t or T");
+				return this.wait("g", "g  then g, i, t, T, p (pane) or f (folder)");
 			case "z":
 				return this.wait("z", "z  then z t b, o c a, R M");
 			case "h":
@@ -267,6 +271,14 @@ export class Motions {
 		if (key === "g") return this.jump(list, () => this.goIndex(list, hasCount ? n - 1 : 0, hasCount ? undefined : act));
 		// gi: the search box of this window, as in vim's "go to insert".
 		if (key === "i") return act.searchHere?.() ?? act.search?.() ?? false;
+		if (key === "p" && act.panes) {
+			act.panes();
+			return true;
+		}
+		if (key === "f" && act.folders) {
+			act.folders();
+			return true;
+		}
 		if ((key === "t" || key === "T") && act.tab) {
 			if (key === "t" && hasCount) act.tab(0, n);
 			else act.tab(key === "t" ? n : -n);
