@@ -1,5 +1,6 @@
 // A "list" is whatever the Vim keys move through: a side bar tree (file list, outline, tags, bookmarks),
 // plain rows (search results, backlinks), or the Settings window. The motions only use this interface.
+import { CURRENT_SEL, foldState, JUMP, needsClick, sideStep } from "./jump";
 
 /** Internal parts of Obsidian's trees. Not typed by Obsidian; every use is checked. */
 export interface Tree {
@@ -196,6 +197,10 @@ export class RowList implements List {
 		if (c) return rows.findIndex((r) => inStop(r, c));
 		const active = rows.findIndex((r) => r.hasClass("is-active"));
 		if (active >= 0) return active;
+		// The row the plugin marks as its current one (see README, "For plugin authors").
+		const own = this.container.querySelector(CURRENT_SEL);
+		const marked = own ? rows.findIndex((r) => r === own || r.contains(own) || own.contains(r)) : -1;
+		if (marked >= 0) return marked;
 		// Nothing marked yet: just above the first row, so the first j lands on a row, not a top button.
 		const first = rows.findIndex((r) => r.matches(this.selector));
 		return first > 0 ? first - 1 : -1;
@@ -216,7 +221,7 @@ export class RowList implements List {
 		}
 	}
 	label(row: Element): string {
-		return (row.textContent ?? "").trim();
+		return (row.getAttribute(JUMP.label) ?? row.textContent ?? "").trim();
 	}
 	isGroup(row: Element): boolean {
 		return !!row.querySelector(".collapse-icon");
@@ -288,7 +293,7 @@ export class SettingsList implements List {
  */
 const STOP =
 	"[data-sidebar-jump-row], .setting-item, button, a[href], input:not([type='hidden']), select, textarea, .clickable-icon, .checkbox-container, " +
-	"[role='button'], [role='tab'], [role='option'], [role='menuitem'], [role='link'], [role='checkbox'], [role='switch'], [role='treeitem'], " +
+	"[role='button'], [role='tab'], [role='option'], [role='menuitem'], [role='link'], [role='checkbox'], [role='switch'], [role='treeitem'], [role='listitem'], [role='row'], " +
 	"[tabindex]:not([tabindex='-1']), summary, .tree-item-self";
 /** A stop's own parts are not stops of their own: a settings row is one stop, with its controls inside. */
 const OWNER = "[data-sidebar-jump-row], .setting-item";
@@ -420,6 +425,9 @@ function scrolls(el: HTMLElement): boolean {
  * (Spaced Writing scrolls .sw-panel-body), and then .view-content never moves.
  */
 export function paneScroller(container: HTMLElement): HTMLElement {
+	// The plugin says which part scrolls: no search through the pane.
+	const own = container.querySelector<HTMLElement>(`[${JUMP.scroll}]`);
+	if (own?.isShown()) return own;
 	const content = container.querySelector<HTMLElement>(".view-content") ?? container;
 	if (scrolls(content)) return content;
 	return Array.from(content.querySelectorAll<HTMLElement>("*")).find(scrolls) ?? content;
@@ -510,6 +518,11 @@ export class StopList implements List {
 		const a = this.root.doc.activeElement;
 		let i = a && a !== this.root.doc.body ? rows.findIndex((r) => inStop(r, a)) : -1;
 		if (i < 0 && ringEl) i = rows.findIndex((r) => inStop(r, ringEl));
+		// Nothing picked yet: the row the plugin marks as its current one.
+		if (i < 0) {
+			const own = this.root.querySelector(CURRENT_SEL);
+			if (own) i = rows.findIndex((r) => r === own || r.contains(own));
+		}
 		return i;
 	}
 	go(row: Element) {
@@ -563,6 +576,8 @@ export class StopList implements List {
 		return i === 0 || group(rows[i - 1]) !== group(row);
 	}
 	scroller(): HTMLElement | null {
+		const own = Array.from(this.root.querySelectorAll<HTMLElement>(`[${JUMP.scroll}]`)).filter((s) => s.isShown());
+		if (own.length) return own.find((s) => !!ringEl && s.contains(ringEl)) ?? own[0];
 		// The nearest part that scrolls.
 		let el: HTMLElement | null = (ringEl && this.root.contains(ringEl) ? ringEl : this.root.querySelector<HTMLElement>(STOP)) ?? this.root;
 		while (el && el !== this.root.parentElement) {
@@ -574,6 +589,22 @@ export class StopList implements List {
 	}
 	el(row: Element): HTMLElement | null {
 		return row as HTMLElement;
+	}
+	/** The group row above a row: the heading of the group box it is in (see README, "For plugin authors"). */
+	parent(row: Element): Element | null {
+		for (let box = row.parentElement?.closest(`[${JUMP.groupBox}]`); box && this.root.contains(box); box = box.parentElement?.closest(`[${JUMP.groupBox}]`)) {
+			const head = Array.from(box.querySelectorAll(`[${JUMP.group}]`)).find((h) => h.parentElement?.closest(`[${JUMP.groupBox}]`) === box);
+			if (head && head !== row && !head.contains(row)) return head;
+		}
+		return null;
+	}
+	/** zo, zc, za: a row that says with aria-expanded that it folds. */
+	fold(row: Element, open: boolean | null) {
+		foldRow(row, open);
+	}
+	/** zR and zM: every row in this window that folds. */
+	foldAll(open: boolean) {
+		for (const row of Array.from(this.root.querySelectorAll<HTMLElement>(`[${JUMP.group}][aria-expanded], [${JUMP.row}][aria-expanded]`))) if (row.isShown()) foldRow(row, open);
 	}
 	/** The first text box in this window, for gi. */
 	searchBox(onlySearch = false): HTMLElement | null {
@@ -665,8 +696,45 @@ export function stepInRow(row: Element | undefined, by: 1 | -1, madeFocusable: S
 	return true;
 }
 
+/** The element that shows whether a row folds: the row itself, or its fold control. */
+function foldControl(row: Element): HTMLElement | null {
+	if (row.hasAttribute("aria-expanded")) return row as HTMLElement;
+	return row.querySelector<HTMLElement>(`[${JUMP.fold}]`);
+}
+
+/** The fold state of a row that says it with aria-expanded, else null. */
+export function rowFold(row: Element): boolean | null {
+	const c = foldControl(row);
+	return c ? foldState(c.getAttribute("aria-expanded")) : null;
+}
+
+/** Open (true), close (false) or flip (null) a row that folds, with a click on its fold control. */
+function foldRow(row: Element, open: boolean | null) {
+	const c = row.querySelector<HTMLElement>(`[${JUMP.fold}]`) ?? foldControl(row);
+	if (c && needsClick(rowFold(row), open)) c.click();
+}
+
+/**
+ * h and l on a plugin's row that folds (aria-expanded): l opens it, h closes it, h on a row in a group
+ * goes up to the group's row. False when this is not such a row, so h and l do their other jobs.
+ */
+export function foldStep(list: List, row: Element | undefined, by: 1 | -1): boolean {
+	if (!row) return false;
+	const parent = by < 0 ? (list.parent?.(row) ?? null) : null;
+	const step = sideStep(rowFold(row), by, !!parent);
+	if (step === "click") foldRow(row, by > 0);
+	else if (step === "parent" && parent) list.go(parent);
+	return step !== null;
+}
+
 export function activate(stop: Element) {
 	const el = lineMember(stop) as HTMLElement;
+	// The plugin says what Enter opens: the row itself, or one element on it (see README, "For plugin authors").
+	// A button picked with l still wins.
+	const focus = el.doc.activeElement as HTMLElement | null;
+	const onControl = !!focus && focus !== el && el.contains(focus) && rowControls(el).some((c) => c === focus || c.contains(focus));
+	const target = el.hasAttribute(JUMP.open) ? el : el.querySelector<HTMLElement>(`[${JUMP.open}]`);
+	if (target && !onControl) return use(target);
 	// A button on a plain row (a card), picked with l: use that one, not the row.
 	if (!el.matches(OWNER)) {
 		const a = el.doc.activeElement as HTMLElement | null;

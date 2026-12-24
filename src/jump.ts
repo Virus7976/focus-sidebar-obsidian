@@ -1,0 +1,81 @@
+// Pure parts of the plugin-author contract and of "go back": no Obsidian, no page. Tested in test/jump.test.mjs.
+
+/** The attributes a plugin puts on its markup (see README, "For plugin authors"). */
+export const JUMP = {
+	row: "data-sidebar-jump-row",
+	open: "data-sidebar-jump-open",
+	scroll: "data-sidebar-jump-scroll",
+	current: "data-sidebar-jump-current",
+	fold: "data-sidebar-jump-fold",
+	group: "data-sidebar-jump-group",
+	groupBox: "data-sidebar-jump-group-box",
+	label: "data-sidebar-jump-label",
+} as const;
+
+/** The row a view marks as its own current one: the contract mark, or aria-current on a contract row. */
+export const CURRENT_SEL = `[${JUMP.current}], [${JUMP.row}][aria-current]:not([aria-current='false'])`;
+
+/** aria-expanded as a state: true open, false closed, null for a row that does not fold. */
+export function foldState(value: string | null | undefined): boolean | null {
+	return value === "true" ? true : value === "false" ? false : null;
+}
+
+/**
+ * h and l on a row that folds. l opens a closed one; h closes an open one, else goes up to its group.
+ * "click" means: press the fold control. "parent": go to the group row. null: not this row's job.
+ */
+export function sideStep(state: boolean | null, by: 1 | -1, hasParent: boolean): "click" | "parent" | null {
+	if (by > 0) return state === false ? "click" : null;
+	if (state === true) return "click";
+	return hasParent ? "parent" : null;
+}
+
+/** True when a fold control must be pressed to reach `open` (null: toggle). */
+export function needsClick(state: boolean | null, open: boolean | null): boolean {
+	if (state === null) return false;
+	return open === null || open !== state;
+}
+
+/**
+ * A row you were on, found again after the view drew itself anew: the row with the same name nearest its
+ * old place. -1 when no row has that name.
+ */
+export function findAgain(labels: string[], key: { label: string; index: number }): number {
+	let best = -1;
+	for (let i = 0; i < labels.length; i++) {
+		if (labels[i] !== key.label) continue;
+		if (best < 0 || Math.abs(i - key.index) < Math.abs(best - key.index)) best = i;
+	}
+	return best;
+}
+
+/** A plugin view that is not open, listed in the pane picker by the command that opens it. */
+export interface KnownView {
+	type: string;
+	name: string;
+	command: string;
+	icon: string;
+}
+
+/** The views of the Obsi plugins. They open with their own command, so they land where their plugin puts them. */
+export const KNOWN_VIEWS: KnownView[] = [
+	{ type: "clips-library", name: "Clips library", command: "clips:open-library", icon: "library" },
+	{ type: "clips-panel", name: "Clips search", command: "clips:open-panel", icon: "search" },
+	{ type: "reel-view", name: "Reel library", command: "reel:open-view", icon: "film" },
+	{ type: "spaced-writing-panel", name: "Spaced Writing", command: "spaced-writing:start-session", icon: "pen-line" },
+	{ type: "hours-today", name: "Hours today", command: "hours:open-today", icon: "clock" },
+	{ type: "hours-review", name: "Hours review", command: "hours:open-review", icon: "calendar-range" },
+];
+
+/** The known views to offer: not open now, and their plugin is on (its command exists). */
+export function closedViews(openTypes: Set<string>, hasCommand: (id: string) => boolean, known: KnownView[] = KNOWN_VIEWS): KnownView[] {
+	return known.filter((k) => !openTypes.has(k.type) && hasCommand(k.command));
+}
+
+/** Views with keys of their own, or that are notes: the pane picker lists them only in a side bar. */
+export const OWN_KEYS = new Set(["markdown", "canvas", "graph", "localgraph", "pdf", "image", "audio", "video", "empty", "webviewer", "bases", "excalidraw", "kanban", "release-notes"]);
+
+/** A main-area tab the pane picker lists: a plugin's page, such as a library, not a note or a drawing. */
+export function listedInMain(type: string): boolean {
+	return !OWN_KEYS.has(type);
+}

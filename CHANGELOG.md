@@ -1,5 +1,15 @@
 # What's new
 
+## Not released yet
+
+- **Jump to a pane** now also lists plugin pages open in a tab, such as the Reel library or Hours review, and the Clips, Reel, Spaced Writing and Hours views that are not open yet. Picking one that is not open opens it.
+- From a page you jumped to that way, `Escape` goes back to where you were.
+- Going back to a drawing, a PDF, a canvas, a base or a plugin page puts you back on the row you were on, scrolled as it was. Before, only notes kept their place.
+- Going back no longer puts an old cursor place into a different note that opened in the same tab.
+- In Clips, Reel, Spaced Writing, Hours and Excalidraw Hotkeys: `Enter` opens the row you are on (before, it could press the row's first button), `h` and `l` fold and unfold groups, `h` goes up to a row's group, and the keys start on the item the page marks as current.
+- The graph's settings panel works with the keys: `j` and `k` move through its rows and switches, `Enter` uses them.
+- Plugin authors: new `data-sidebar-jump-open`, `data-sidebar-jump-scroll` and `data-sidebar-jump-current`, and `aria-expanded` for rows that fold. See the README.
+
 ## 1.9.0 (24 Dec 2026)
 
 - **Jump to a side bar pane**: type part of a pane's name, such as Clips, Reel, Spaced Writing or Outline, and the keyboard goes there. `Escape` goes back to your note as always. In a side bar: `gp`.

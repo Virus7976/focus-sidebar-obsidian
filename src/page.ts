@@ -1,6 +1,6 @@
 // What a plugin page or pop-up can ask for with attributes: a grid that j k h l move through as you see it,
 // tabs for H and L, and a back button for q. See README, "For plugin authors".
-import { onLine, stepInRow, type StopList } from "./lists";
+import { foldStep, onLine, stepInRow, type StopList } from "./lists";
 import type { Actions } from "./motions";
 
 const GRID = "[data-sidebar-jump-grid]";
@@ -64,9 +64,18 @@ export function pageActions(list: StopList, box: HTMLElement, madeFocusable: Set
 		const rows = list.rows();
 		return stepInRow(rows[list.current(rows)], by, madeFocusable) || gridMove(list, by > 0 ? "right" : "left");
 	};
+	const here = () => {
+		const rows = list.rows();
+		return rows[list.current(rows)];
+	};
 	const act: Partial<Actions> = {
-		left: () => side(-1),
-		right: () => side(1),
+		// A row that folds (aria-expanded): l opens it, h closes it or goes up to its group. A button picked with l first.
+		left: () => {
+			const rows = list.rows();
+			const row = rows[list.current(rows)];
+			return stepInRow(row, -1, madeFocusable) || gridMove(list, "left") || foldStep(list, row, -1);
+		},
+		right: () => foldStep(list, here(), 1) || side(1),
 		vertical: (by) => {
 			// Only one line of buttons (Cancel and OK in a small pop-up): j and k move along it too.
 			const rows = list.rows();

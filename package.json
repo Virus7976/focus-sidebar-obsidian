@@ -8,7 +8,7 @@
 		"dev": "node esbuild.config.mjs",
 		"build": "tsc --noEmit && node esbuild.config.mjs production",
 		"lint": "eslint src",
-		"test": "esbuild src/recent.ts --format=esm --outfile=test-out/recent.mjs --log-level=warning && node --test test/recent.test.mjs"
+		"test": "esbuild src/recent.ts src/jump.ts --format=esm --outdir=test-out --out-extension:.js=.mjs --log-level=warning && node --test test/recent.test.mjs test/jump.test.mjs"
 	},
 	"license": "MIT",
 	"devDependencies": {

@@ -48,7 +48,7 @@ It is small (one file, about 70 KB), has no dependencies, and does nothing until
 | Left side bar and back | Into the left side bar. From a side bar: back to your note. |
 | Right side bar and back | Into the right side bar. From a side bar: back to your note. |
 | Go back to where I was | Back to the note, cursor, selection and scroll you left. |
-| Jump to a side bar pane | Pick any pane in either side bar by typing its name (Clips, Reel, Outline...). Your last pick is at the top. |
+| Jump to a pane | Pick any pane in either side bar, a plugin page open in a tab (Reel library, Clips library, Hours review), or an Obsi plugin view that is not open yet, by typing its name. A view that is not open opens. From a page in a tab, `Escape` goes back to where you were. Your last pick is at the top. |
 | Jump to a folder in the file list | Pick a folder by typing. It opens in the file list. Your last picks come first, then Obsi app folders. |
 | Jump to this note in the file list | The open note, marked in the file list. |
 | Toggle: keep the cursor in the middle | Turns the **Keep the cursor in the middle** setting on or off. Give it a hotkey in **Settings → Hotkeys**. |
@@ -192,8 +192,14 @@ Your plugin does not need to do anything. Settings rows (`.setting-item`), butto
 | `data-sidebar-jump-label="Name"` | A row | The name `f` + a letter looks at. |
 | `data-sidebar-jump-group` | A row | `{` / `}` stop on it, like a heading. |
 | `data-sidebar-jump-group-box` | A box of rows | Each box is one group for `{` / `}`. |
+| `data-sidebar-jump-open` | A row, or the one element on a row that opens it | `Enter` clicks it. Without it, `Enter` uses the row's first button. A button picked with `l` still wins. |
+| `aria-expanded="true"` / `"false"` | A row that folds, such as a group heading | `l` opens it, `h` closes it, `zo` `zc` `za` `zR` `zM` work. `h` on a row inside a `data-sidebar-jump-group-box` goes up to that group's row. The click goes to the row, or to a `data-sidebar-jump-fold` element inside it. |
+| `data-sidebar-jump-scroll` | The part that scrolls | `Ctrl+d` / `Ctrl+u` and text between rows scroll it, and going back puts its scroll back. |
+| `data-sidebar-jump-current` | The row your view marks as current (the open item, the running timer) | The keys start there. `aria-current` on a `data-sidebar-jump-row` counts too. |
 | `data-sidebar-jump-ignore` | Any element | The plugin skips it and lets its keys alone. Use it for a canvas, a game or an editor. |
 | `data-sidebar-jump-box` | A box with its own keys, such as a grid | `j` and `k` stop on the whole box once. Going in puts the cursor on its item with `aria-selected="true"`, else its first button. Inside it, the plugin lets its keys alone. |
+
+A side pane or page with any `data-sidebar-jump-row` uses these rows first. Without them the plugin uses `role="listitem"`, `role="treeitem"` and `role="row"` rows, Obsidian's `.tree-item-self` rows, and then the buttons and links. All of this is plain markup: no events, nothing to load. Clips, Reel, Spaced Writing, Hours and Excalidraw Hotkeys use it.
 
 ## Mobile
 

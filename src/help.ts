@@ -22,7 +22,7 @@ const KEYS: [string, string][] = [
 	["zo  zc  za", "Unfold, fold, toggle this row"],
 	["zR  zM", "Unfold all, fold all"],
 	["H  L  gt  gT", "Previous, next tab in this side bar. 2gt goes to tab 2."],
-	["gp", "Jump to any side bar pane by typing its name (Clips, Outline, Search...)"],
+	["gp", "Jump to any pane or plugin page by typing its name (Clips, Reel library, Outline...)"],
 	["gf", "Jump to a folder in the file list by typing. Obsi app folders come first."],
 	["/  gi", "The search box of this pane or window. In Settings: gi is the tab's own search box, / is the top one."],
 	["r", "Rename (file list)"],

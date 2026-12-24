@@ -4,9 +4,10 @@ import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notic
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
 import { pageActions } from "./page";
-import { activate, bringIntoView, clearPicked, clearRing, ringFollows, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
+import { activate, bringIntoView, clearPicked, clearRing, foldStep, ringFollows, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
-import { FolderModal, PaneModal, paneKey } from "./pickers";
+import { FolderModal, PaneModal, paneKey, type PaneItem } from "./pickers";
+import { closedViews, findAgain, listedInMain, OWN_KEYS } from "./jump";
 import { remember, renamePaths } from "./recent";
 import { keepCursor, NotePlaces } from "./place";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
@@ -21,6 +22,13 @@ interface Spot {
 	/** The editor's own record of its scroll, so it comes back to the pixel. */
 	snapshot: StateEffect<unknown> | null;
 	previewScroll: number | null;
+	/** The view and note then: a tab that shows something else now gets no old place put back. */
+	view: View;
+	file: unknown;
+	/** Any other view (a drawing, a PDF, a plugin's library): the row you were on and how far it was scrolled. */
+	focus: HTMLElement | null;
+	focusKey: { label: string; index: number } | null;
+	scrolls: [HTMLElement, number][];
 }
 
 /** The tree item drawn by a row element, or null. */
@@ -127,6 +135,8 @@ function isTextBox(el: Element): boolean {
 export default class SidebarJumpPlugin extends Plugin {
 	settings: SidebarJumpSettings = { ...DEFAULT_SETTINGS };
 	private spot: Spot | null = null;
+	/** A page in the main area you jumped to with the pane picker, and the place you came from: Escape goes back. */
+	private pageBack: { leaf: WorkspaceLeaf; spot: Spot | null } | null = null;
 	/** The side bar this plugin opened, so it can close it again on return. */
 	private opened: Side | null = null;
 	private lastSideLeaf: Record<Side, WorkspaceLeaf | null> = { left: null, right: null };
@@ -164,7 +174,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.addCommand({ id: "toggle-left", name: "Left side bar and back", callback: () => void this.toggle("left") });
 		this.addCommand({ id: "toggle-right", name: "Right side bar and back", callback: () => void this.toggle("right") });
 		this.addCommand({ id: "go-back", name: "Go back to where I was", callback: () => this.goBack() });
-		this.addCommand({ id: "pick-pane", name: "Jump to a side bar pane", callback: () => this.pickPane() });
+		this.addCommand({ id: "pick-pane", name: "Jump to a pane", callback: () => this.pickPane() });
 		this.addCommand({ id: "pick-folder", name: "Jump to a folder in the file list", callback: () => this.pickFolder() });
 		this.addCommand({
 			id: "reveal-note",
@@ -222,6 +232,7 @@ export default class SidebarJumpPlugin extends Plugin {
 				if (!leaf) return;
 				const side = this.sideOf(leaf);
 				this.activeSide = side ? leaf : null;
+				if (!side && this.pageBack && this.pageBack.leaf !== leaf) this.pageBack = null;
 				if (side) this.claimCtrlKeys(leaf);
 				this.motions.reset();
 				if (side) this.lastSideLeaf[side] = leaf;
@@ -385,8 +396,8 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (active && this.sideOf(active)) return;
 		const leaf = active ?? this.app.workspace.getMostRecentLeaf();
 		if (!leaf) return;
-		const spot: Spot = { leaf, selections: null, snapshot: null, previewScroll: null };
 		const view = leaf.view;
+		const spot: Spot = { leaf, selections: null, snapshot: null, previewScroll: null, view, file: (view as unknown as { file?: unknown }).file ?? null, focus: null, focusKey: null, scrolls: [] };
 		if (view instanceof MarkdownView) {
 			if (view.getMode() === "source") {
 				spot.selections = view.editor.listSelections();
@@ -394,25 +405,97 @@ export default class SidebarJumpPlugin extends Plugin {
 			} else {
 				spot.previewScroll = view.currentMode.getScroll();
 			}
-		}
+		} else this.saveViewPlace(spot, view);
 		this.spot = spot;
 	}
 
-	/** Every pane in both side bars, for the pane picker. */
+	/**
+	 * A view that is not a note (a drawing, a PDF, a canvas, a base, a plugin's library): what had the keyboard,
+	 * the row it was on by name (the view may draw itself anew), and how far its scrolling parts were scrolled.
+	 */
+	private saveViewPlace(spot: Spot, view: View) {
+		const box = view.containerEl;
+		const a = box.doc.activeElement as HTMLElement | null;
+		if (a && a !== box.doc.body && box.contains(a)) {
+			spot.focus = a;
+			const rows = new StopList(pageBox(view), this.madeFocusable).rows();
+			const at = rows.findIndex((r) => r === a || r.contains(a));
+			if (at >= 0) spot.focusKey = { label: cursorLabel(rows[at]), index: at };
+		}
+		// The parts that scroll: the marked one, else the ones scrolled now. A short look, not the whole tree.
+		const marked = Array.from(box.querySelectorAll<HTMLElement>("[data-sidebar-jump-scroll]"));
+		const parts = marked.length ? marked : Array.from(box.querySelectorAll<HTMLElement>("*")).slice(0, 3000).filter((el) => el.scrollTop > 0);
+		spot.scrolls = parts.slice(0, 8).map((el) => [el, el.scrollTop]);
+	}
+
+	/** Put back what saveViewPlace kept, if the tab still shows the same view. */
+	private restoreViewPlace(spot: Spot, view: View): boolean {
+		if (spot.view !== view) return false;
+		for (const [el, top] of spot.scrolls) if (el.isConnected && Math.abs(el.scrollTop - top) > 1) el.scrollTop = top;
+		let target = spot.focus?.isConnected && view.containerEl.contains(spot.focus) ? spot.focus : null;
+		if (!target && spot.focusKey) {
+			const list = new StopList(pageBox(view), this.madeFocusable);
+			const rows = list.rows();
+			const at = findAgain(rows.map(cursorLabel), spot.focusKey);
+			if (at >= 0) {
+				list.go(rows[at]);
+				return true;
+			}
+		}
+		if (!target) return false;
+		target.focus({ preventScroll: true });
+		return true;
+	}
+
+	/**
+	 * Every pane in both side bars, the plugin pages open in the main area (a library, a review), and the
+	 * Obsi plugins' views that are not open yet, for the pane picker.
+	 */
 	private pickPane() {
 		this.saveSpot();
-		const panes = (["left", "right"] as const).flatMap((side) =>
+		const panes: PaneItem[] = (["left", "right"] as const).flatMap((side) =>
 			this.sideLeaves(side).map((leaf) => ({ leaf, side, shown: !this.split(side).collapsed && leaf.view.containerEl.isShown() })),
 		);
+		const ws = this.app.workspace;
+		const active = this.activeLeaf();
+		ws.iterateRootLeaves((leaf) => {
+			if (listedInMain(leaf.view.getViewType())) panes.push({ leaf, side: "main", shown: leaf === active || leaf.view.containerEl.isShown() });
+		});
+		const open = new Set<string>();
+		ws.iterateAllLeaves((l) => void open.add(l.view.getViewType()));
+		const commands = (this.app as unknown as { commands?: { commands?: Record<string, unknown> } }).commands?.commands ?? {};
+		for (const known of closedViews(open, (id) => id in commands)) panes.push({ leaf: null, side: "closed", shown: false, known });
 		if (!panes.length) {
 			new Notice("The side bars have no tabs. Open a pane, such as Outline, from the command palette.");
 			return;
 		}
 		const recent = this.settings.rememberPicks ? this.settings.recentPanes : [];
+		const back = this.spot;
 		new PaneModal(this.app, panes, recent, (p) => {
 			this.rememberPick("recentPanes", paneKey(p));
-			void this.jumpTo(p.leaf, p.side);
+			void this.openPane(p, back);
 		}).open();
+	}
+
+	/** Into a picked pane. A page in the main area remembers your place, so Escape there goes back to it. */
+	private async openPane(p: PaneItem, back: Spot | null) {
+		let leaf = p.leaf;
+		if (!leaf && p.known) {
+			(this.app as unknown as { commands?: { executeCommandById?(id: string): boolean } }).commands?.executeCommandById?.(p.known.command);
+			// The plugin may open its view a moment later.
+			for (let i = 0; i < 10 && !leaf; i++) {
+				leaf = this.app.workspace.getLeavesOfType(p.known.type)[0] ?? null;
+				if (!leaf) await new Promise((r) => window.setTimeout(r, 100));
+			}
+			if (!leaf) {
+				new Notice(`${p.known.name} did not open. Is its plugin turned on?`);
+				return;
+			}
+		}
+		if (!leaf) return;
+		const side = this.sideOf(leaf);
+		this.pageBack = side ? null : { leaf, spot: back };
+		await this.jumpTo(leaf, side);
 	}
 
 	private pickFolder() {
@@ -604,13 +687,14 @@ export default class SidebarJumpPlugin extends Plugin {
 		// A view that takes no focus would leave the cursor in the side bar.
 		const held = activeDocument.activeElement as HTMLElement | null;
 		if (held?.closest(SIDE_BAR)) held.blur();
+		const same = spot?.leaf === leaf && spot.view === view && spot.file === ((view as unknown as { file?: unknown }).file ?? null);
 		if (view instanceof MarkdownView) {
-			if (spot?.leaf === leaf && spot.selections && view.getMode() === "source") {
+			if (spot && same && spot.selections && view.getMode() === "source") {
 				view.editor.setSelections(spot.selections);
 				// Setting the selection asks the editor to scroll to the cursor.
 				// The snapshot, sent after it, wins, so the view stays where you left it.
 				if (spot.snapshot) cmOf(view)?.dispatch({ effects: spot.snapshot });
-			} else if (spot?.leaf === leaf && spot.previewScroll !== null) {
+			} else if (spot && same && spot.previewScroll !== null) {
 				view.currentMode.applyScroll(spot.previewScroll);
 			}
 			if (view.getMode() === "source") {
@@ -621,6 +705,8 @@ export default class SidebarJumpPlugin extends Plugin {
 				const cm = cmOf(view);
 				if (cm) fixDomCursor(cm);
 			}
+		} else if (spot && same && this.restoreViewPlace(spot, view)) {
+			// Back on the row, page or part of the drawing you left, scrolled as it was.
 		} else if (activeDocument.activeElement === activeDocument.body) {
 			// A drawing or another plugin view: give it the keyboard, as a click would, so its keys work.
 			paneBox(view.containerEl)?.focus({ preventScroll: true });
@@ -935,11 +1021,24 @@ export default class SidebarJumpPlugin extends Plugin {
 	 */
 	private optedInKey(e: KeyboardEvent, el: HTMLElement) {
 		if (!this.settings.vimKeys) return;
-		if (e.key === "Escape") return this.leaveBoxInPage(e, el);
+		if (e.key === "Escape") {
+			if (this.leaveBoxInPage(e, el)) return;
+			// A page you jumped to with the pane picker: Escape goes back to where you were, as from a side bar.
+			const page = this.pageBack;
+			if (!page || this.activeLeaf() !== page.leaf || isTyping(el) || el.isContentEditable || !this.settings.escapeReturns) return;
+			if (this.motions.cancel()) return e.preventDefault();
+			e.preventDefault();
+			this.pageBack = null;
+			this.spot = page.spot;
+			this.goBack();
+			return;
+		}
 		if (isTyping(el)) return;
 		const view = this.activeLeaf()?.view;
 		const marked = view?.containerEl.querySelector<HTMLElement>("[data-sidebar-jump]") ?? (view?.containerEl.hasAttribute("data-sidebar-jump") ? view.containerEl : null);
-		const box = marked ?? (view && this.settings.settingsKeys && isPluginPage(view) ? pageBox(view) : null);
+		// The graph's settings panel (filters, groups, display, forces): its rows and switches, not the graph.
+		const graphPanel = el.closest<HTMLElement>(".graph-controls:not(.is-close)");
+		const box = marked ?? graphPanel ?? (view && this.settings.settingsKeys && isPluginPage(view) ? pageBox(view) : null);
 		if (!box || !(el === el.doc.body || box.contains(el) || view?.containerEl.contains(el))) return;
 		if (el.closest("[data-sidebar-jump-ignore], .cm-editor, canvas, iframe, webview")) return;
 		const list = new StopList(box, this.madeFocusable);
@@ -966,10 +1065,10 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	/** Escape in a text box of a plugin page: leave the box and stay on its row, as in Settings. */
-	private leaveBoxInPage(e: KeyboardEvent, el: HTMLElement) {
-		if (!isTyping(el) || el.closest(".cm-editor, [data-sidebar-jump-ignore]")) return;
+	private leaveBoxInPage(e: KeyboardEvent, el: HTMLElement): boolean {
+		if (!isTyping(el) || el.closest(".cm-editor, [data-sidebar-jump-ignore]")) return false;
 		const view = this.activeLeaf()?.view;
-		if (!view?.containerEl.contains(el) || !this.settings.settingsKeys || !isPluginPage(view)) return;
+		if (!view?.containerEl.contains(el) || !this.settings.settingsKeys || !isPluginPage(view)) return false;
 		const box = pageBox(view);
 		const list = new StopList(box, this.madeFocusable);
 		const row = el.closest<HTMLElement>(".setting-item, [data-sidebar-jump-row]");
@@ -977,6 +1076,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		el.blur();
 		const target = row ?? list.rows().find((r) => !isTyping(r) && !r.contains(el));
 		if (target) list.go(target);
+		return true;
 	}
 
 	/** The rows of a pane: its tree if it has one, else its plain rows with the plugin's own ring. */
@@ -984,6 +1084,11 @@ export default class SidebarJumpPlugin extends Plugin {
 		const container = leaf.view.containerEl;
 		const tree = (leaf.view as unknown as { tree?: Tree }).tree;
 		if (tree?.root && tree.setFocusedItem) return new TreeList(tree, container);
+		// A plugin that marks its rows (see README, "For plugin authors"): its rows, in its own box if it marked one.
+		if (container.querySelector("[data-sidebar-jump-row]")) {
+			const box = container.querySelector<HTMLElement>("[data-sidebar-jump]") ?? container;
+			return new StopList(box, this.madeFocusable);
+		}
 		// A plugin pane with no list rows: move between its buttons, links and controls instead.
 		if (!container.querySelector(ROW)) {
 			const stops = new StopList(container, this.madeFocusable);
@@ -1035,6 +1140,8 @@ export default class SidebarJumpPlugin extends Plugin {
 					t.l.current(t.l.rows());
 					return true;
 				}
+				// A plugin's row that folds (aria-expanded): close it, else up to its group.
+				if (t.l instanceof StopList && foldStep(t.l, t.row, -1)) return true;
 				if (this.native("ArrowLeft")) return true;
 				const { l, row } = here();
 				if (!row) return true;
@@ -1052,6 +1159,7 @@ export default class SidebarJumpPlugin extends Plugin {
 					t.l.fold(t.row, true);
 					return true;
 				}
+				if (t.l instanceof StopList && foldStep(t.l, t.row, 1)) return true;
 				// The same row: l moves right along its buttons.
 				const own = !(t.l instanceof TreeList) && t.row ? (t.l.el(t.row) ?? t.row) : null;
 				if (own && (onLine(own) || rowControls(own).length > 1)) {
@@ -1658,8 +1766,7 @@ function cursorLabel(el: Element): string {
 	return (el.querySelector(".tree-item-inner, .search-result-file-title") ?? el).textContent?.trim() ?? "";
 }
 
-/** Views with keys of their own: notes, drawings, graphs, files, web pages. The Vim keys stay out of them. */
-const OWN_KEYS = new Set(["markdown", "canvas", "graph", "localgraph", "pdf", "image", "audio", "video", "empty", "webviewer", "bases", "excalidraw", "kanban", "release-notes"]);
+/** Views with keys of their own (OWN_KEYS, in jump.ts): notes, drawings, graphs, files, web pages. The Vim keys stay out of them. */
 
 /**
  * A page a plugin built in the main area, such as a library, a calendar or a list: the Vim keys work there

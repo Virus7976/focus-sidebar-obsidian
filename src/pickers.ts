@@ -1,20 +1,26 @@
 // Pick a side bar pane or a folder by typing, like the quick switcher.
 import { FuzzySuggestModal, renderResults, setIcon, TFolder, type App, type FuzzyMatch, type WorkspaceLeaf } from "obsidian";
 import { recentFirst } from "./recent";
+import type { KnownView } from "./jump";
 
 /** A pane's key in the recent list: its kind, such as "outline" or a plugin's view. */
 export function paneKey(p: PaneItem): string {
-	return p.leaf.view.getViewType();
+	return p.leaf?.view.getViewType() ?? p.known?.type ?? "";
 }
 
 export interface PaneItem {
-	leaf: WorkspaceLeaf;
-	side: "left" | "right";
+	/** Null for a view that is not open yet: picking it opens it with its plugin's command. */
+	leaf: WorkspaceLeaf | null;
+	/** A side bar, the main area (a plugin's page, such as a library), or not open. */
+	side: "left" | "right" | "main" | "closed";
 	/** The tab you see in that side bar now. */
 	shown: boolean;
+	known?: KnownView;
 }
 
-/** Every pane in both side bars: the file list, search, outline, and plugin panes such as Clips or Reel. */
+const WHERE: Record<PaneItem["side"], string> = { left: "Left", right: "Right", main: "Tab", closed: "Not open" };
+
+/** Every pane in both side bars, plugin pages in the main area, and the Obsi plugins' views not open yet. */
 export class PaneModal extends FuzzySuggestModal<PaneItem> {
 	constructor(
 		app: App,
@@ -23,7 +29,7 @@ export class PaneModal extends FuzzySuggestModal<PaneItem> {
 		private done: (p: PaneItem) => void,
 	) {
 		super(app);
-		this.setPlaceholder("Jump to a side bar pane");
+		this.setPlaceholder("Jump to a pane or a plugin page");
 		this.emptyStateText = "No pane by that name. Open it from the command palette first.";
 		this.setInstructions([
 			{ command: "↑↓", purpose: "to navigate" },
@@ -38,12 +44,12 @@ export class PaneModal extends FuzzySuggestModal<PaneItem> {
 	}
 
 	getItemText(p: PaneItem) {
-		return p.leaf.getDisplayText();
+		return p.leaf?.getDisplayText() ?? p.known?.name ?? "";
 	}
 
 	renderSuggestion(m: FuzzyMatch<PaneItem>, el: HTMLElement) {
-		const side = m.item.side === "left" ? "Left" : "Right";
-		row(el, m, this.getItemText(m.item), m.item.shown ? `${side}, shown` : side, m.item.leaf.view.getIcon());
+		const where = WHERE[m.item.side];
+		row(el, m, this.getItemText(m.item), m.item.shown ? `${where}, shown` : where, m.item.leaf?.view.getIcon() ?? m.item.known?.icon ?? "layout");
 	}
 
 	onChooseItem(p: PaneItem) {

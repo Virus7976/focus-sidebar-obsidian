@@ -156,7 +156,7 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 									})),
 									// The pickers have no suggested key; say what they have now and the side bar key.
 									...[
-										["pick-pane", "Jump to a side bar pane", "gp"],
+										["pick-pane", "Jump to a pane", "gp"],
 										["pick-folder", "Jump to a folder in the file list", "gf"],
 										["reveal-note", "Jump to this note in the file list", ""],
 									].map(([id, name, inside]) => ({
