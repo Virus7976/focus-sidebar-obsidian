@@ -160,8 +160,8 @@ export default class SidebarJumpPlugin extends Plugin {
 
 		this.addCommand({ id: "focus-left", name: "Focus left side bar", callback: () => void this.focusSide("left") });
 		this.addCommand({ id: "focus-right", name: "Focus right side bar", callback: () => void this.focusSide("right") });
-		this.addCommand({ id: "toggle-left", name: "Toggle focus: left side bar / back", callback: () => void this.toggle("left") });
-		this.addCommand({ id: "toggle-right", name: "Toggle focus: right side bar / back", callback: () => void this.toggle("right") });
+		this.addCommand({ id: "toggle-left", name: "Left side bar and back", callback: () => void this.toggle("left") });
+		this.addCommand({ id: "toggle-right", name: "Right side bar and back", callback: () => void this.toggle("right") });
 		this.addCommand({ id: "go-back", name: "Go back to where I was", callback: () => this.goBack() });
 		this.addCommand({ id: "pick-pane", name: "Jump to a side bar pane", callback: () => this.pickPane() });
 		this.addCommand({ id: "pick-folder", name: "Jump to a folder in the file list", callback: () => this.pickFolder() });
@@ -386,9 +386,11 @@ export default class SidebarJumpPlugin extends Plugin {
 	/** Every pane in both side bars, for the pane picker. */
 	private pickPane() {
 		this.saveSpot();
-		const panes = (["left", "right"] as const).flatMap((side) => this.sideLeaves(side).map((leaf) => ({ leaf, side })));
+		const panes = (["left", "right"] as const).flatMap((side) =>
+			this.sideLeaves(side).map((leaf) => ({ leaf, side, shown: !this.split(side).collapsed && leaf.view.containerEl.isShown() })),
+		);
 		if (!panes.length) {
-			new Notice("The side bars have no tabs.");
+			new Notice("The side bars have no tabs. Open a pane, such as Outline, from the command palette.");
 			return;
 		}
 		new PaneModal(this.app, panes, (p) => void this.jumpTo(p.leaf, p.side)).open();
@@ -401,10 +403,19 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	/** Into the file list, on this file or folder. A folder opens, so you see what is in it. */
 	private async revealInList(path: string) {
-		const leaf = this.app.workspace.getLeavesOfType("file-explorer")[0];
 		const target = this.app.vault.getAbstractFileByPath(path);
-		if (!leaf || !target) {
-			new Notice(leaf ? "That is gone." : "The file list is closed. Open it from the ribbon or the command palette.");
+		if (!target) {
+			new Notice(`"${path}" was moved or deleted.`);
+			return;
+		}
+		// A closed file list opens by itself: one key, not three.
+		let leaf = this.app.workspace.getLeavesOfType("file-explorer")[0];
+		if (!leaf) {
+			(this.app as unknown as { commands?: { executeCommandById?(id: string): boolean } }).commands?.executeCommandById?.("file-explorer:open");
+			leaf = this.app.workspace.getLeavesOfType("file-explorer")[0];
+		}
+		if (!leaf) {
+			new Notice("The file list is turned off. Turn on Files in Settings, Core plugins.");
 			return;
 		}
 		const side = this.sideOf(leaf);
@@ -450,7 +461,7 @@ export default class SidebarJumpPlugin extends Plugin {
 			leaves.find((l) => l.view.containerEl.isShown()) ??
 			leaves[0];
 		if (!leaf) {
-			new Notice(`The ${side} side bar has no tabs.`);
+			new Notice(`The ${side} side bar has no tabs. Open a pane, such as Outline, from the command palette, or drag one there.`);
 			return;
 		}
 		await this.app.workspace.revealLeaf(leaf);

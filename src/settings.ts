@@ -77,7 +77,7 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 		return [
 			{
 				type: "group",
-				items: [{ name: "What's new", desc: "What changed in each version.", action: () => new WhatsNewModal(this.plugin).open() }],
+				items: [{ name: "What's new", desc: `You have ${this.plugin.manifest.version}. What changed in each version.`, action: () => new WhatsNewModal(this.plugin).open() }],
 			},
 			{
 				type: "group",
@@ -129,6 +129,15 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 									...SUGGESTED.map((a) => ({
 										name: a.what,
 										desc: `Suggested: ${a.keys.map(keyText).join(", ")}. Now: ${keyLabel(this.plugin, a.id) || "no key"}.`,
+									})),
+									// The pickers have no suggested key; say what they have now and the side bar key.
+									...[
+										["pick-pane", "Jump to a side bar pane", "gp"],
+										["pick-folder", "Jump to a folder in the file list", "gf"],
+										["reveal-note", "Jump to this note in the file list", ""],
+									].map(([id, name, inside]) => ({
+										name,
+										desc: `Now: ${keyLabel(this.plugin, id) || "no key, set one in Settings, Hotkeys"}.${inside ? ` In a side bar: ${inside}.` : ""}`,
 									})),
 									{
 										name: "Use suggested keys",

@@ -5,7 +5,12 @@
 - **Jump to a side bar pane**: type part of a pane's name, such as Clips, Reel, Spaced Writing or Outline, and the keyboard goes there. `Escape` goes back to your note as always. In a side bar: `gp`.
 - **Jump to a folder in the file list**: type part of a folder's name. The folder opens in the file list with the keyboard on it. The folders the Obsi phone apps write to come first. In a side bar: `gf`.
 - **Jump to this note in the file list**: the open note, marked in the file list, with its folders opened.
-- Give each of them a hotkey in **Settings → Hotkeys**.
+- Give each of them a hotkey in **Settings → Hotkeys**. **Settings → Sidebar Jump → Keys** now lists them with the key they have.
+- The pane list says which side bar each pane is in, and which one you see there now. The folder list says how many files and folders are inside, not a bare number. Both show the keys at the bottom, like the quick switcher.
+- If the file list is closed, jumping to a folder or a note opens it for you.
+- The two toggle commands have plain names: **Left side bar and back** and **Right side bar and back**. Your hotkeys stay.
+- What's new after an update shows only what changed since your last version. **Show every version** shows the rest.
+- A side bar with no tabs now says how to open one.
 
 ## 1.8.6 (22 Dec 2026)
 

@@ -4,6 +4,8 @@ import { FuzzySuggestModal, renderResults, setIcon, TFolder, type App, type Fuzz
 export interface PaneItem {
 	leaf: WorkspaceLeaf;
 	side: "left" | "right";
+	/** The tab you see in that side bar now. */
+	shown: boolean;
 }
 
 /** Every pane in both side bars: the file list, search, outline, and plugin panes such as Clips or Reel. */
@@ -15,6 +17,11 @@ export class PaneModal extends FuzzySuggestModal<PaneItem> {
 	) {
 		super(app);
 		this.setPlaceholder("Jump to a side bar pane");
+		this.setInstructions([
+			{ command: "↑↓", purpose: "to navigate" },
+			{ command: "↵", purpose: "to jump in" },
+			{ command: "esc", purpose: "to dismiss" },
+		]);
 	}
 
 	getItems() {
@@ -26,7 +33,8 @@ export class PaneModal extends FuzzySuggestModal<PaneItem> {
 	}
 
 	renderSuggestion(m: FuzzyMatch<PaneItem>, el: HTMLElement) {
-		row(el, m, this.getItemText(m.item), m.item.side === "left" ? "Left" : "Right", m.item.leaf.view.getIcon());
+		const side = m.item.side === "left" ? "Left" : "Right";
+		row(el, m, this.getItemText(m.item), m.item.shown ? `${side}, shown` : side, m.item.leaf.view.getIcon());
 	}
 
 	onChooseItem(p: PaneItem) {
@@ -42,6 +50,11 @@ export class FolderModal extends FuzzySuggestModal<TFolder> {
 	) {
 		super(app);
 		this.setPlaceholder("Jump to a folder in the file list");
+		this.setInstructions([
+			{ command: "↑↓", purpose: "to navigate" },
+			{ command: "↵", purpose: "to show it in the file list" },
+			{ command: "esc", purpose: "to dismiss" },
+		]);
 	}
 
 	getItems() {
@@ -55,8 +68,12 @@ export class FolderModal extends FuzzySuggestModal<TFolder> {
 	}
 
 	renderSuggestion(m: FuzzyMatch<TFolder>, el: HTMLElement) {
-		const notes = m.item.children.filter((c) => !(c instanceof TFolder)).length;
-		row(el, m, m.item.path, notes ? String(notes) : "", /^Obsi\/[^/]+$/.test(m.item.path) ? "smartphone" : "folder");
+		// What is in it, in words: a bare number does not say files or folders.
+		const files = m.item.children.filter((c) => !(c instanceof TFolder)).length;
+		const folders = m.item.children.length - files;
+		const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : "");
+		const note = [count(files, "file"), count(folders, "folder")].filter(Boolean).join(", ") || "Empty";
+		row(el, m, m.item.path, note, /^Obsi\/[^/]+$/.test(m.item.path) ? "smartphone" : "folder");
 	}
 
 	onChooseItem(f: TFolder) {
