@@ -1,6 +1,6 @@
 # What's new
 
-## Not released yet
+## 1.10.0 (24 Dec 2026)
 
 - **Jump to a pane** now also lists plugin pages open in a tab, such as the Reel library or Hours review, and the Clips, Reel, Spaced Writing and Hours views that are not open yet. Picking one that is not open opens it.
 - From a page you jumped to that way, `Escape` goes back to where you were.
