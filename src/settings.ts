@@ -2,6 +2,7 @@ import { Notice, PluginSettingTab, ButtonComponent, type App, type SettingDefini
 import { applySuggested, keyLabel, keyText, SUGGESTED } from "./keys";
 import type SidebarJumpPlugin from "./main";
 import { WhatsNewModal } from "./whatsNew";
+import { restoreRecent } from "./recent";
 
 export interface SidebarJumpSettings {
 	escapeReturns: boolean;
@@ -239,8 +240,8 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 		const msg = createFragment((f) => {
 			f.createSpan({ text: "Recent picks cleared. " });
 			new ButtonComponent(f.createSpan()).setButtonText("Undo").onClick(() => {
-				s.recentFolders = was.folders;
-				s.recentPanes = was.panes;
+				s.recentFolders = restoreRecent(s.recentFolders, was.folders);
+				s.recentPanes = restoreRecent(s.recentPanes, was.panes);
 				void this.plugin.saveSettings();
 				this.update();
 				notice?.hide();

@@ -30,3 +30,11 @@ export function renamePaths(list: readonly string[], from: string, to: string): 
 	// The new path may already be in the list: keep its first place only.
 	return out.filter((p, i) => out.indexOf(p) === i);
 }
+
+/**
+ * Undo of Forget recent picks: the old list comes back behind any picks made since it was cleared,
+ * so a pick made while the Undo notice was up is not lost.
+ */
+export function restoreRecent(now: readonly string[], was: readonly string[], max = RECENT_MAX): string[] {
+	return [...new Set([...now, ...was])].slice(0, max);
+}

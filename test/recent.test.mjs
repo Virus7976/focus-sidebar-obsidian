@@ -39,3 +39,10 @@ test("renamePaths follows a renamed folder and the folders inside it", () => {
 test("renamePaths keeps one copy when the new path is already there", () => {
 	assert.deepEqual(renamePaths(["A", "B"], "A", "B"), ["B"]);
 });
+
+test("restoreRecent keeps picks made since the clear, then the old list, capped", async () => {
+	const { restoreRecent } = await import("../test-out/recent.mjs");
+	assert.deepEqual(restoreRecent([], ["a", "b"]), ["a", "b"]);
+	assert.deepEqual(restoreRecent(["c", "a"], ["a", "b"]), ["c", "a", "b"]);
+	assert.equal(restoreRecent(["x"], ["1", "2", "3", "4", "5", "6", "7", "8"]).length, RECENT_MAX);
+});
