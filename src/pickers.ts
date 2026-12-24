@@ -1,5 +1,11 @@
 // Pick a side bar pane or a folder by typing, like the quick switcher.
 import { FuzzySuggestModal, renderResults, setIcon, TFolder, type App, type FuzzyMatch, type WorkspaceLeaf } from "obsidian";
+import { recentFirst } from "./recent";
+
+/** A pane's key in the recent list: its kind, such as "outline" or a plugin's view. */
+export function paneKey(p: PaneItem): string {
+	return p.leaf.view.getViewType();
+}
 
 export interface PaneItem {
 	leaf: WorkspaceLeaf;
@@ -13,10 +19,12 @@ export class PaneModal extends FuzzySuggestModal<PaneItem> {
 	constructor(
 		app: App,
 		private panes: PaneItem[],
+		private recent: string[],
 		private done: (p: PaneItem) => void,
 	) {
 		super(app);
 		this.setPlaceholder("Jump to a side bar pane");
+		this.emptyStateText = "No pane by that name. Open it from the command palette first.";
 		this.setInstructions([
 			{ command: "↑↓", purpose: "to navigate" },
 			{ command: "↵", purpose: "to jump in" },
@@ -25,7 +33,8 @@ export class PaneModal extends FuzzySuggestModal<PaneItem> {
 	}
 
 	getItems() {
-		return this.panes;
+		// Your last pick is first, so Enter on an empty box goes back to it.
+		return recentFirst(this.panes, paneKey, this.recent);
 	}
 
 	getItemText(p: PaneItem) {
@@ -42,14 +51,16 @@ export class PaneModal extends FuzzySuggestModal<PaneItem> {
 	}
 }
 
-/** Folders by path. The Obsi apps' folders come first, since they change from the phone. */
+/** Folders by path. Your last picks come first, then the Obsi apps' folders, since they change from the phone. */
 export class FolderModal extends FuzzySuggestModal<TFolder> {
 	constructor(
 		app: App,
+		private recent: string[],
 		private done: (f: TFolder) => void,
 	) {
 		super(app);
 		this.setPlaceholder("Jump to a folder in the file list");
+		this.emptyStateText = "No folder by that name. Try fewer letters.";
 		this.setInstructions([
 			{ command: "↑↓", purpose: "to navigate" },
 			{ command: "↵", purpose: "to show it in the file list" },
@@ -60,7 +71,12 @@ export class FolderModal extends FuzzySuggestModal<TFolder> {
 	getItems() {
 		const all = this.app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder && !f.isRoot());
 		const obsi = (f: TFolder) => (/^Obsi(\/|$)/.test(f.path) ? 0 : 1);
-		return all.sort((a, b) => obsi(a) - obsi(b) || a.path.localeCompare(b.path));
+		// Your last picks first, then the Obsi folders, then the rest by path.
+		return recentFirst(
+			all.sort((a, b) => obsi(a) - obsi(b) || a.path.localeCompare(b.path)),
+			(f) => f.path,
+			this.recent,
+		);
 	}
 
 	getItemText(f: TFolder) {

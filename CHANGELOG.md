@@ -11,6 +11,8 @@
 - The two toggle commands have plain names: **Left side bar and back** and **Right side bar and back**. Your hotkeys stay.
 - What's new after an update shows only what changed since your last version. **Show every version** shows the rest.
 - A side bar with no tabs now says how to open one.
+- **Recent picks first**: the pane and folder lists put the ones you picked last at the top, so `Enter` on an empty box goes back there. A renamed folder keeps its place. Turn it off, or clear the list (with Undo), in **Settings → Sidebar Jump**.
+- When nothing matches what you type, the pane and folder lists say what to try. With no folders in the vault, the folder jump says so.
 
 ## 1.8.6 (22 Dec 2026)
 

@@ -48,8 +48,8 @@ It is small (one file, about 70 KB), has no dependencies, and does nothing until
 | Left side bar and back | Into the left side bar. From a side bar: back to your note. |
 | Right side bar and back | Into the right side bar. From a side bar: back to your note. |
 | Go back to where I was | Back to the note, cursor, selection and scroll you left. |
-| Jump to a side bar pane | Pick any pane in either side bar by typing its name (Clips, Reel, Outline...). |
-| Jump to a folder in the file list | Pick a folder by typing. It opens in the file list. Obsi app folders come first. |
+| Jump to a side bar pane | Pick any pane in either side bar by typing its name (Clips, Reel, Outline...). Your last pick is at the top. |
+| Jump to a folder in the file list | Pick a folder by typing. It opens in the file list. Your last picks come first, then Obsi app folders. |
 | Jump to this note in the file list | The open note, marked in the file list. |
 | Toggle: keep the cursor in the middle | Turns the **Keep the cursor in the middle** setting on or off. Give it a hotkey in **Settings → Hotkeys**. |
 | Toggle: keep the writing line in the middle | Turns the **Keep the writing line in the middle** setting on or off. Only in a note you edit. Give it a hotkey in **Settings → Hotkeys**. |

@@ -6,7 +6,8 @@ import { HelpModal } from "./help";
 import { pageActions } from "./page";
 import { activate, bringIntoView, clearPicked, clearRing, ringFollows, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
-import { FolderModal, PaneModal } from "./pickers";
+import { FolderModal, PaneModal, paneKey } from "./pickers";
+import { remember, renamePaths } from "./recent";
 import { keepCursor, NotePlaces } from "./place";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
 import { centerLine, MIDDLE_CLASS, middleLine } from "./writing";
@@ -198,6 +199,16 @@ export default class SidebarJumpPlugin extends Plugin {
 		});
 		this.registerEditorExtension(keepCursor());
 		this.registerEditorExtension(middleLine(() => this.settings.middleLine));
+		// A renamed or moved folder stays in your recent picks under its new path.
+		this.registerEvent(
+			this.app.vault.on("rename", (file, old) => {
+				if (!(file instanceof TFolder) || !this.settings.recentFolders.length) return;
+				const next = renamePaths(this.settings.recentFolders, old, file.path);
+				if (next.join("\n") === this.settings.recentFolders.join("\n")) return;
+				this.settings.recentFolders = next;
+				void this.saveSettings();
+			}),
+		);
 		// A new pop-out window gets the colour and the writing-line room too.
 		this.registerEvent(
 			this.app.workspace.on("window-open", (_, win) => {
@@ -300,6 +311,10 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	async loadSettings() {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, (await this.loadData()) as Partial<SidebarJumpSettings> | null);
+		// A hand-edited or old data.json: the recent lists must be lists of strings.
+		const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+		this.settings.recentFolders = strings(this.settings.recentFolders);
+		this.settings.recentPanes = strings(this.settings.recentPanes);
 	}
 
 	async saveSettings() {
@@ -393,12 +408,31 @@ export default class SidebarJumpPlugin extends Plugin {
 			new Notice("The side bars have no tabs. Open a pane, such as Outline, from the command palette.");
 			return;
 		}
-		new PaneModal(this.app, panes, (p) => void this.jumpTo(p.leaf, p.side)).open();
+		const recent = this.settings.rememberPicks ? this.settings.recentPanes : [];
+		new PaneModal(this.app, panes, recent, (p) => {
+			this.rememberPick("recentPanes", paneKey(p));
+			void this.jumpTo(p.leaf, p.side);
+		}).open();
 	}
 
 	private pickFolder() {
 		this.saveSpot();
-		new FolderModal(this.app, (f) => void this.revealInList(f.path)).open();
+		if (!this.app.vault.getAllLoadedFiles().some((f) => f instanceof TFolder && !f.isRoot())) {
+			new Notice("This vault has no folders yet. Make one in the file list.");
+			return;
+		}
+		const recent = this.settings.rememberPicks ? this.settings.recentFolders : [];
+		new FolderModal(this.app, recent, (f) => {
+			this.rememberPick("recentFolders", f.path);
+			void this.revealInList(f.path);
+		}).open();
+	}
+
+	/** Put a pick at the top of its recent list, when Recent picks first is on. */
+	private rememberPick(list: "recentFolders" | "recentPanes", key: string) {
+		if (!this.settings.rememberPicks) return;
+		this.settings[list] = remember(this.settings[list], key);
+		void this.saveSettings();
 	}
 
 	/** Into the file list, on this file or folder. A folder opens, so you see what is in it. */

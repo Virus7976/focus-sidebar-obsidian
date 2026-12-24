@@ -1,4 +1,4 @@
-import { Notice, PluginSettingTab, type App, type SettingDefinition, type SettingDefinitionItem } from "obsidian";
+import { Notice, PluginSettingTab, ButtonComponent, type App, type SettingDefinition, type SettingDefinitionItem } from "obsidian";
 import { applySuggested, keyLabel, keyText, SUGGESTED } from "./keys";
 import type SidebarJumpPlugin from "./main";
 import { WhatsNewModal } from "./whatsNew";
@@ -25,6 +25,12 @@ export interface SidebarJumpSettings {
 	/** purple: Obsidian's purple. accent: the theme's accent. custom: customColor. */
 	highlight: "purple" | "accent" | "custom";
 	customColor: string;
+	/** The pane and folder pickers list your last picks first. */
+	rememberPicks: boolean;
+	/** Folder paths you last picked, newest first. Not shown in settings. */
+	recentFolders: string[];
+	/** Pane kinds (view types) you last picked, newest first. Not shown in settings. */
+	recentPanes: string[];
 	/** The last version that ran, for What's new. Not shown in settings. */
 	seenVersion: string;
 }
@@ -44,10 +50,13 @@ export const DEFAULT_SETTINGS: SidebarJumpSettings = {
 	showWhatsNew: true,
 	highlight: "purple",
 	customColor: "#8a5cf5",
+	rememberPicks: true,
+	recentFolders: [],
+	recentPanes: [],
 	seenVersion: "",
 };
 
-type Toggles = Exclude<keyof SidebarJumpSettings, "seenVersion" | "highlight" | "customColor">;
+type Toggles = Exclude<keyof SidebarJumpSettings, "seenVersion" | "highlight" | "customColor" | "recentFolders" | "recentPanes">;
 
 export class SidebarJumpSettingTab extends PluginSettingTab {
 	constructor(
@@ -67,12 +76,14 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 		else if (key === "customColor") s.customColor = typeof value === "string" ? value : s.customColor;
 		else s[key as Toggles] = value === true;
 		await this.plugin.saveSettings();
-		// The colour picker shows only for a custom colour.
-		if (key === "highlight") this.update();
+		// The colour picker shows only for a custom colour; Forget recent picks only while they are kept.
+		if (key === "highlight" || key === "rememberPicks") this.update();
 	}
 
 	getSettingDefinitions(): SettingDefinitionItem[] {
 		const toggle = (name: string, desc: string, key: Toggles): SettingDefinition => ({ name, desc, control: { type: "toggle", key } });
+		const s = this.plugin.settings;
+		const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 		return [
 			{
@@ -93,6 +104,18 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 						"stepPanes",
 					),
 					toggle("Close the side bar on return", "If the side bar was closed before you jumped in, close it again when you go back.", "collapseOnReturn"),
+					toggle(
+						"Recent picks first",
+						"The pane and folder lists put the ones you picked last at the top, so Enter on an empty box goes back there.",
+						"rememberPicks",
+					),
+					{
+						name: "Forget recent picks",
+						desc: `Clears the list of recent picks. Now: ${count(s.recentFolders.length, "folder")}, ${count(s.recentPanes.length, "pane")}.`,
+						visible: () => s.rememberPicks,
+						disabled: () => !s.recentFolders.length && !s.recentPanes.length,
+						action: () => this.forgetPicks(),
+					},
 					toggle("Flash the pane when you jump in", "A short flash shows which side bar pane has the keyboard. It fades at once.", "flash"),
 					{
 						name: "Highlight colour",
@@ -202,5 +225,27 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 				],
 			},
 		];
+	}
+
+	/** Clear both recent lists, with Undo in the note, since a list of eight is quick to lose and slow to rebuild. */
+	private forgetPicks() {
+		const s = this.plugin.settings;
+		const was = { folders: s.recentFolders, panes: s.recentPanes };
+		s.recentFolders = [];
+		s.recentPanes = [];
+		void this.plugin.saveSettings();
+		this.update();
+		let notice: Notice | null = null;
+		const msg = createFragment((f) => {
+			f.createSpan({ text: "Recent picks cleared. " });
+			new ButtonComponent(f.createSpan()).setButtonText("Undo").onClick(() => {
+				s.recentFolders = was.folders;
+				s.recentPanes = was.panes;
+				void this.plugin.saveSettings();
+				this.update();
+				notice?.hide();
+			});
+		});
+		notice = new Notice(msg, 8000);
 	}
 }
