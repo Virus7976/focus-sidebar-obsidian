@@ -1,6 +1,6 @@
 # What's new
 
-## Not released yet
+## 1.9.0 (24 Dec 2026)
 
 - **Jump to a side bar pane**: type part of a pane's name, such as Clips, Reel, Spaced Writing or Outline, and the keyboard goes there. `Escape` goes back to your note as always. In a side bar: `gp`.
 - **Jump to a folder in the file list**: type part of a folder's name. The folder opens in the file list with the keyboard on it. The folders the Obsi phone apps write to come first. In a side bar: `gf`.
