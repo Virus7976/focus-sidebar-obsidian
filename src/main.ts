@@ -110,6 +110,20 @@ function overlayOpen(doc: Document, sel: string): boolean {
 	return Array.from(doc.body.querySelectorAll(sel)).some(overlay);
 }
 
+/**
+ * Things that float over the page but are not a modal: a plugin's corner box (a dialog on the page body,
+ * such as Hours' "How was it?"), a note with buttons (Undo), and a hover preview of a link.
+ */
+const FLOAT = "body > [role='dialog'], .notice-container .notice, .popover.hover-popover";
+
+/** The floating things on screen that can take the keyboard, newest last. Notes count only with a button. */
+function floatsIn(doc: Document): HTMLElement[] {
+	return Array.from(doc.body.querySelectorAll<HTMLElement>(FLOAT)).filter(
+		// isShown() is false for a box with position: fixed (it has no offsetParent): measure it instead.
+		(el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest(".workspace, .modal-container") && (!el.matches(".notice") || !!el.querySelector("button, a[href], [tabindex]")),
+	);
+}
+
 function inOverlay(el: Element): boolean {
 	const o = el.closest(OVERLAY);
 	return !!o && overlay(o);
@@ -175,6 +189,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.addCommand({ id: "toggle-right", name: "Right side bar and back", callback: () => void this.toggle("right") });
 		this.addCommand({ id: "go-back", name: "Go back to where I was", callback: () => this.goBack() });
 		this.addCommand({ id: "pick-pane", name: "Jump to a pane", callback: () => this.pickPane() });
+		this.addCommand({ id: "jump-popup", name: "Jump to the pop-up", callback: () => this.jumpFloat() });
 		this.addCommand({ id: "pick-folder", name: "Jump to a folder in the file list", callback: () => this.pickFolder() });
 		this.addCommand({
 			id: "reveal-note",
@@ -1443,6 +1458,86 @@ export default class SidebarJumpPlugin extends Plugin {
 		return true;
 	}
 
+	/** Where the keyboard was before "Jump to the pop-up", so Escape can go back there. */
+	private floatFrom: HTMLElement | null = null;
+
+	/**
+	 * The keyboard into what floats over the page: a corner box first (it asks something), then the newest
+	 * note with buttons, then a link preview. A pop-up window (modal) has the keyboard already.
+	 */
+	private jumpFloat() {
+		const doc = activeDocument;
+		const all = floatsIn(doc);
+		const pick = all.filter((f) => f.matches("[role='dialog']")).pop() ?? all.filter((f) => f.matches(".notice")).pop() ?? all.pop();
+		if (!pick) {
+			new Notice("Nothing is floating over the page.");
+			return;
+		}
+		const from = doc.activeElement as HTMLElement | null;
+		this.floatFrom = from && !pick.contains(from) ? from : this.floatFrom;
+		// The first stop, or the first thing in it that takes the keyboard (a row of faces is one stop).
+		const FOCUSABLE = "button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1'])";
+		const row = new StopList(pick, this.madeFocusable).rows()[0] as HTMLElement | undefined;
+		const target = row?.matches(FOCUSABLE) ? row : (row?.querySelector<HTMLElement>(FOCUSABLE) ?? pick.querySelector<HTMLElement>(FOCUSABLE));
+		if (target) target.focus({ preventScroll: true });
+		else {
+			pick.tabIndex = -1;
+			pick.focus({ preventScroll: true });
+		}
+		// A note goes away by itself: the keyboard goes back with it.
+		if (pick.matches(".notice")) {
+			const watch = new MutationObserver(() => {
+				if (pick.isConnected && pick.getClientRects().length > 0) return;
+				watch.disconnect();
+				if (!doc.activeElement || doc.activeElement === doc.body) this.floatBack();
+			});
+			watch.observe(doc.body, { childList: true, subtree: true });
+			window.setTimeout(() => watch.disconnect(), 60000);
+		}
+	}
+
+	/** The keyboard back to where it was before "Jump to the pop-up". */
+	private floatBack() {
+		const back = this.floatFrom;
+		this.floatFrom = null;
+		if (back?.isConnected) back.focus({ preventScroll: true });
+		else this.app.workspace.getMostRecentLeaf()?.view.containerEl.focus();
+	}
+
+	/** j, k, Enter and the rest inside a floating box or note. True when the key was taken. */
+	private floatKey(e: KeyboardEvent, el: HTMLElement): boolean {
+		const box = el.closest<HTMLElement>(FLOAT);
+		if (!box || !floatsIn(el.doc).includes(box)) return false;
+		// Escape in a note or a preview: back to where you were. A box closes itself on its own Escape.
+		if (e.key === "Escape") {
+			if (box.matches("[role='dialog']")) return false;
+			this.floatBack();
+			return true;
+		}
+		if (isTyping(el) || el.closest("[data-sidebar-jump-ignore], [data-sidebar-jump-box]")) return false;
+		// Number keys belong to the box (1 picks the first face): a count such as 3j is no use in so few stops.
+		if (/^[0-9]$/.test(e.key)) return false;
+		const list = new StopList(box, this.madeFocusable);
+		const act: Actions = {
+			open: () => {
+				const rows = list.rows();
+				const row = rows[list.current(rows)];
+				if (!row) return false;
+				activate(row);
+				return true;
+			},
+			search: () => this.focusBox(list.searchBox()),
+			scroll: (px) => list.scroller()?.scrollBy({ top: px * 1.5, behavior: "smooth" }),
+			textFirst: true,
+			...pageActions(list, box, this.madeFocusable),
+			menu: () => {
+				const rows = list.rows();
+				return openMenu(rows[list.current(rows)]);
+			},
+		};
+		return this.motions.key(e, list, act, box);
+	}
+
 	private onPageKey(e: KeyboardEvent) {
 		if (this.dispatching || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
 		if (this.menuKey(e) || this.suggestKey(e)) return;
@@ -1458,6 +1553,12 @@ export default class SidebarJumpPlugin extends Plugin {
 		const doc = el.doc;
 		// Pop-up lists (the command palette, link suggestions) and menus keep their own keys.
 		if (overlayOpen(doc, ".menu, .suggestion-container")) return;
+		// In a floating box or note (see FLOAT): its stops, like a pop-up's.
+		if (this.floatKey(e, el)) {
+			e.preventDefault();
+			e.stopPropagation();
+			return;
+		}
 		// Escape is left to the window (the wrapped Settings Escape, or the modal closing).
 		if (e.key === "Escape" || isTyping(el) || el.closest("[data-sidebar-jump-ignore], [data-sidebar-jump-box]")) return;
 		this.warnCaps(e);
