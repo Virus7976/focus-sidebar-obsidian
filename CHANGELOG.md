@@ -1,5 +1,24 @@
 # What's new
 
+## 1.11.0 (31 Dec 2026)
+
+- **Jump to the pop-up**: the keyboard into the box in the corner, a notice with buttons (such as Undo) or a link preview. `Escape` goes back It also reaches boxes inside the open view, such as Excalidraw Hotkeys' practice card.
+- **Jump to the tab bar**, **Jump to the ribbon** and **Jump to the status bar**, also in **Jump to a pane**. On the tab bar: `h` / `l` move, `Enter` goes into the tab, `m` its menu, `x` closes it, `<` / `>` move it. New commands **Move tab left** and **Move tab right**.
+- `K` in a side bar previews the row's note; `K` again goes into the preview. In a note: **Preview the link under the cursor**.
+- `gm` opens a pane's own menu, such as the options of Outgoing links, which had no key before.
+- `k` from the first row goes up to the pane's buttons (Sort, Collapse all, Search options), in the file list, bookmarks, search and backlinks.
+- Canvas: `h` `j` `k` `l` pick cards, `Enter` types in one, `m` opens its menu, `Escape` lets go.
+- Bases: rows and cards move with the keys, `k` goes up to the toolbar, `Enter` opens the note, `m` its menu.
+- The graph's settings panel is reachable with `j`.
+- The Menu key on a property opens its menu. The Menu key and `Shift+F10` now open one menu, not two.
+- `Escape` from a menu puts you back on the row or button it came from, and does nothing else (a plugin page no longer jumps to the last note).
+- `r` (rename) works again, and after `Enter` or `Escape` you stay on the row.
+- A dropdown or switch in a side pane no longer stops `j` and `k`.
+- Settings open with the keyboard on the open tab. A sub-page (such as Keys) lands on its first setting, and a plugin's sub-page can go back with `Escape`.
+- In a pick list, buttons above the list (a plugin's filter chips) are reachable with `k`.
+- Plain buttons below a list (Load more) are stops, and get the keyboard.
+- A pane with some marked rows (`data-sidebar-jump-row`) also stops on its other rows.
+
 ## 1.10.0 (24 Dec 2026)
 
 - **Jump to a pane** now also lists plugin pages open in a tab, such as the Reel library or Hours review, and the Clips, Reel, Spaced Writing and Hours views that are not open yet. Picking one that is not open opens it.

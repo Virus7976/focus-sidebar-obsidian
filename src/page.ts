@@ -2,35 +2,23 @@
 // tabs for H and L, and a back button for q. See README, "For plugin authors".
 import { foldStep, onLine, stepInRow, type StopList } from "./lists";
 import type { Actions } from "./motions";
+import { type Box, type Direction, nearest } from "./jump";
 
-const GRID = "[data-sidebar-jump-grid]";
+// A base's cards and board are grids too: j k h l move as you see them.
+const GRID = "[data-sidebar-jump-grid], .bases-cards-container, .bases-kanban-container";
 const TAB = "[data-sidebar-jump-tab]";
 const BACK = "[data-sidebar-jump-back]";
 
-export type Direction = "up" | "down" | "left" | "right";
+export type { Direction };
+
+function boxOf(el: Element): Box {
+	const r = el.getBoundingClientRect();
+	return { x: r.left, y: r.top, w: r.width, h: r.height };
+}
 
 /** The closest of `others` in that direction on screen. Left and right stay on the same row. */
 export function neighbour(from: Element, others: Element[], dir: Direction): Element | null {
-	const a = from.getBoundingClientRect();
-	const vertical = dir === "up" || dir === "down";
-	const sign = dir === "down" || dir === "right" ? 1 : -1;
-	let best: Element | null = null;
-	let bestScore = Infinity;
-	for (const el of others) {
-		if (el === from) continue;
-		const b = el.getBoundingClientRect();
-		const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-		const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-		const sameRow = b.top < a.bottom - 2 && b.bottom > a.top + 2;
-		if (vertical ? sameRow || sign * dy <= 0 : !sameRow || sign * dx <= 2) continue;
-		// Up and down: the next row first, then the one most in line.
-		const score = vertical ? Math.abs(dy) * 1000 + Math.abs(dx) : Math.abs(dx);
-		if (score < bestScore) {
-			bestScore = score;
-			best = el;
-		}
-	}
-	return best;
+	return others[nearest(boxOf(from), others.map(boxOf), dir, others.indexOf(from))] ?? null;
 }
 
 /** One move inside a grid. False when the cursor is not in a grid, so the key does its usual job. */

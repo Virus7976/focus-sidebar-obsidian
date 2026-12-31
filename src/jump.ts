@@ -79,3 +79,42 @@ export const OWN_KEYS = new Set(["markdown", "canvas", "graph", "localgraph", "p
 export function listedInMain(type: string): boolean {
 	return !OWN_KEYS.has(type);
 }
+
+/** A box on the page or on a canvas: left, top, width and height. */
+export interface Box {
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+}
+
+export type Direction = "up" | "down" | "left" | "right";
+
+/**
+ * The closest box in that direction from `from`, as an index into `boxes`, or -1. Left and right stay on the same
+ * row; up and down take the next row first, then the one most in line. `skip` is the index of `from` itself.
+ */
+export function nearest(from: Box, boxes: Box[], dir: Direction, skip = -1): number {
+	const vertical = dir === "up" || dir === "down";
+	const sign = dir === "down" || dir === "right" ? 1 : -1;
+	let best = -1;
+	let bestScore = Infinity;
+	boxes.forEach((b, i) => {
+		if (i === skip) return;
+		const dx = b.x + b.w / 2 - (from.x + from.w / 2);
+		const dy = b.y + b.h / 2 - (from.y + from.h / 2);
+		const sameRow = b.y < from.y + from.h - 2 && b.y + b.h > from.y + 2;
+		if (vertical ? sameRow || sign * dy <= 0 : !sameRow || sign * dx <= 2) return;
+		const score = vertical ? Math.abs(dy) * 1000 + Math.abs(dx) : Math.abs(dx);
+		if (score < bestScore) {
+			bestScore = score;
+			best = i;
+		}
+	});
+	return best;
+}
+
+/** Where a tab lands when it moves `by` places in a row of `count` tabs: never past either end. */
+export function movedIndex(count: number, at: number, by: number): number {
+	return Math.max(0, Math.min(count - 1, at + by));
+}

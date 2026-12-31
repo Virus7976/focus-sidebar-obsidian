@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closedViews, findAgain, foldState, KNOWN_VIEWS, listedInMain, needsClick, sideStep } from "../test-out/jump.mjs";
+import { closedViews, findAgain, foldState, KNOWN_VIEWS, listedInMain, movedIndex, nearest, needsClick, sideStep } from "../test-out/jump.mjs";
 
 test("foldState reads aria-expanded", () => {
 	assert.equal(foldState("true"), true);
@@ -61,4 +61,36 @@ test("listedInMain keeps notes and drawings out, plugin pages in", () => {
 	assert.equal(listedInMain("empty"), false);
 	assert.equal(listedInMain("reel-view"), true);
 	assert.equal(listedInMain("hours-review"), true);
+});
+
+// Three canvas cards in a row, and one under the first: A B C / D.
+const A = { x: 0, y: 0, w: 100, h: 50 };
+const B = { x: 200, y: 0, w: 100, h: 50 };
+const C = { x: 400, y: 0, w: 100, h: 50 };
+const D = { x: 20, y: 200, w: 100, h: 50 };
+const CARDS = [A, B, C, D];
+
+test("nearest: left and right stay on the row, nearest first", () => {
+	assert.equal(nearest(A, CARDS, "right", 0), 1);
+	assert.equal(nearest(B, CARDS, "right", 1), 2);
+	assert.equal(nearest(C, CARDS, "left", 2), 1);
+	assert.equal(nearest(A, CARDS, "left", 0), -1);
+});
+
+test("nearest: down and up take the next row, then the one most in line", () => {
+	assert.equal(nearest(B, CARDS, "down", 1), 3);
+	assert.equal(nearest(D, CARDS, "up", 3), 0);
+	assert.equal(nearest(D, CARDS, "down", 3), -1);
+});
+
+test("nearest never picks the card you are on", () => {
+	assert.equal(nearest(A, [A], "right", 0), -1);
+	assert.equal(nearest(A, [A, { ...A }], "down", 0), -1);
+});
+
+test("movedIndex stops at both ends of the tab bar", () => {
+	assert.equal(movedIndex(3, 0, -1), 0);
+	assert.equal(movedIndex(3, 2, 1), 2);
+	assert.equal(movedIndex(3, 1, 1), 2);
+	assert.equal(movedIndex(3, 1, -1), 0);
 });

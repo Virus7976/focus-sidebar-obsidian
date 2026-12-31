@@ -15,6 +15,9 @@ const KEYS: [string, string][] = [
 	["}  {", "Next, previous folder (open or closed), or heading with sub-headings"],
 	["-", "Up to the folder this row is in"],
 	["m  Shift+F10", "The right-click menu of the row. In a menu: j k move, l opens a sub-menu, h goes back, Enter uses it."],
+	["gm", "The pane's own menu, as its More options button shows"],
+	["K", "Preview the row's note. K again: into the preview. Escape closes it."],
+	["k on the first row", "Up to the pane's buttons (New note, Sort, Collapse all; in Search its options). h l move along them, Enter presses one."],
 	["M", "The row in the middle of what you see"],
 	["Ctrl+d  Ctrl+u", "Half a page down, up"],
 	["Ctrl+f  Ctrl+b", "A whole page down, up"],
@@ -25,7 +28,7 @@ const KEYS: [string, string][] = [
 	["gp", "Jump to any pane or plugin page by typing its name (Clips, Reel library, Outline...)"],
 	["gf", "Jump to a folder in the file list by typing. Obsi app folders come first."],
 	["/  gi", "The search box of this pane or window. In Settings: gi is the tab's own search box, / is the top one."],
-	["r", "Rename (file list)"],
+	["r", "Rename (file list). Enter or Escape ends it, and you stay on the row."],
 	["q  Escape", "Back to your note. Escape first cancels a half-typed key, like f or g."],
 	["?", "This list"],
 	["In a grid: h j k l", "Left, down, up, right, as you see it"],
@@ -36,6 +39,10 @@ const KEYS: [string, string][] = [
 	["Settings: l  h", "The next, previous button on a row (options, hotkeys, on/off). Enter uses it."],
 	["Settings: h", "Back a page, then to the tab list"],
 	["Settings: q", "Close Settings"],
+	["Canvas: h j k l", "Pick the card beside the one picked. Enter types in it, m opens its menu, Escape lets go."],
+	["Base: j k  Enter  m", "Move through the rows or cards, open the row's note, its menu. k from the first row goes to the toolbar."],
+	["Tab bar, ribbon, status bar", "From Jump to a pane (gp), or their own commands. h l move, Enter uses it or goes into the tab, m its menu. Tab bar: x closes the tab, < > move it. Escape goes back."],
+	["Menu key on a property", "Its menu: type, copy, remove"],
 ];
 
 export class HelpModal extends Modal {

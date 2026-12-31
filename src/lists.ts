@@ -9,7 +9,7 @@ export interface Tree {
 	root?: TreeItem;
 	setFocusedItem?(item: TreeItem | null): void;
 	setCollapseAll?(collapsed: boolean): void;
-	handleRenameFocusedItem?(): void;
+	handleRenameFocusedItem?(evt?: KeyboardEvent): void;
 }
 export interface TreeItem {
 	selfEl?: HTMLElement;
@@ -62,6 +62,27 @@ export interface List {
 	 * the one you are on (fresh: from the line's start, or its end for F). False when there is none.
 	 */
 	findOnLine?(row: Element, test: (name: string) => boolean, dir: 1 | -1, fresh: boolean): boolean;
+	/** A button above the list (the pane's icon buttons, a search's options): k from the first row goes there; gg, G and { } skip it. */
+	isHead?(row: Element): boolean;
+}
+
+/** Controls that can sit above a side pane's list. */
+const HEAD_CTL = ".clickable-icon, select:not(.is-measuring), button, [role='button'], .text-icon-button";
+
+/**
+ * The controls above a side pane's list: the row of icon buttons (New note, Sort, Collapse all), and in Search
+ * its options and its sort. Before, only a mouse could reach them. Not the pane's header in the main area.
+ */
+export function headStops(container: HTMLElement, rowSel: string): HTMLElement[] {
+	const first = container.querySelector(rowSel);
+	return Array.from(container.querySelectorAll<HTMLElement>(HEAD_CTL)).filter(
+		(el) =>
+			shown(el) &&
+			!(el as HTMLButtonElement).disabled &&
+			!el.closest(".view-header, .tree-item, [data-sidebar-jump-ignore]") &&
+			!el.parentElement?.closest(HEAD_CTL) &&
+			(!first || !!(el.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)),
+	);
 }
 
 /** A tree's items are kept in a map from row element, so the list can use elements as rows. */
@@ -70,11 +91,21 @@ export class TreeList implements List {
 	constructor(
 		private tree: Tree,
 		private container: HTMLElement,
+		private madeFocusable?: Set<HTMLElement>,
 	) {}
+
+	/** The pane's buttons above the tree, one stop per line of them. */
+	private head(): HTMLElement[] {
+		return byLine(headStops(this.container, ".tree-item-self"));
+	}
+
+	isHead(row: Element): boolean {
+		return !this.byEl.has(row);
+	}
 
 	rows(): Element[] {
 		this.byEl.clear();
-		const out: Element[] = [];
+		const out: Element[] = this.head();
 		const walk = (items: TreeItem[] | undefined) => {
 			for (const item of items ?? []) {
 				if (out.length >= MAX_ROWS) return;
@@ -92,19 +123,42 @@ export class TreeList implements List {
 		return this.byEl.get(row);
 	}
 	current(rows: Element[]): number {
+		// On a button above the tree.
+		const a = this.container.doc.activeElement;
+		if (a && a !== this.container && this.container.contains(a)) {
+			const i = rows.findIndex((r) => this.isHead(r) && inStop(r, a));
+			if (i >= 0) return i;
+		}
 		const f = this.tree.focusedItem?.selfEl ?? this.tree.activeDom?.selfEl ?? this.container.querySelector(".tree-item-self.is-active");
 		return f ? rows.indexOf(f) : -1;
 	}
 	go(row: Element) {
 		const item = this.item(row);
-		if (!item) return;
+		if (!item) {
+			// Up to a button above the tree: the tree's own mark goes, so one place shows where you are.
+			this.tree.setFocusedItem?.(null);
+			const el = row as HTMLElement;
+			const line = lineOf.get(el);
+			const a = el.doc.activeElement;
+			if (line && a && line.some((m) => m === a || m.contains(a))) return;
+			focusStop(line ? inLine(line, a) : el, this.madeFocusable ?? new Set());
+			return;
+		}
+		// Back down from a button: the pane takes the keyboard again, so the tree's keys work.
+		const a = this.container.doc.activeElement as HTMLElement | null;
+		if (a && a !== this.container && this.container.contains(a) && !a.closest(".tree-item")) {
+			clearRing();
+			if (!this.container.hasAttribute("tabindex")) this.container.setAttribute("tabindex", "-1");
+			this.container.focus({ preventScroll: true });
+		}
 		this.tree.setFocusedItem?.(item);
 		// Obsidian scrolls the row just into view; in the middle when that is set.
 		if (view.center) bringIntoView(item.selfEl);
 	}
 	label(row: Element): string {
 		const item = this.item(row);
-		return (item?.getTitle?.() ?? row.textContent ?? "").trim();
+		if (!item) return (lineOf.get(row) ?? [row]).map(stopName).join("  ");
+		return (item.getTitle?.() ?? row.textContent ?? "").trim();
 	}
 	isGroup(row: Element): boolean {
 		const item = this.item(row);
@@ -157,36 +211,45 @@ export class TreeList implements List {
 /** Plain rows with no tree behind them (search results, backlinks): the plugin draws its own ring. */
 /** Controls under an open row that j and k stop on, as well as the rows. */
 const INNER = ["button", "a[href]", "[role='button']", "input[type='checkbox']"];
-/** The buttons at the top of a side pane. */
-const HEAD = ".nav-header .clickable-icon";
-
 export class RowList implements List {
 	constructor(
 		private container: HTMLElement,
 		private selector: string,
 		private cursor: () => Element | null,
 		private setCursor: (row: HTMLElement) => void,
+		private madeFocusable?: Set<HTMLElement>,
 	) {}
 	rows(): Element[] {
 		// The rows, and the buttons a row shows when it opens (such as Right and Wrong under a word):
 		// those are stops too, in page order. Buttons inside a row itself belong to that row.
-		// The pane's buttons at the top (filter, sort, new) come first: k from the first row goes up to them.
-		// Buttons side by side (the row at the top) are one line: j and k pass it in one step, h and l move along it.
-		const extra = [...INNER.map((c) => `.tree-item ${c}`), HEAD].join(", ");
-		return byLine(
-			Array.from(this.container.querySelectorAll<HTMLElement>(`${this.selector}, ${extra}`)).filter((r) => {
-				if (!r.isShown() || r.closest(".is-collapsed > .tree-item-children")) return false;
-				if (r.matches(this.selector)) return true;
-				return !r.parentElement?.closest(this.selector) && !(r as HTMLButtonElement).disabled && !r.closest("[data-sidebar-jump-ignore]");
-			}),
-		);
+		// The pane's buttons at the top (filter, sort, new; in Search its options) come first: k from the first
+		// row goes up to them. Buttons side by side are one line: j and k pass it in one step, h and l move along it.
+		// Plain buttons and links between and below the rows (Load more, a plugin's own button) are stops too.
+		const extra = INNER.join(", ");
+		const head = headStops(this.container, this.selector);
+		const body = Array.from(this.container.querySelectorAll<HTMLElement>(`${this.selector}, ${extra}`)).filter((r) => {
+			if (!r.isShown() || r.closest(".is-collapsed > .tree-item-children")) return false;
+			if (r.matches(this.selector)) return true;
+			return (
+				!r.parentElement?.closest(this.selector) &&
+				!(r as HTMLButtonElement).disabled &&
+				!r.closest("[data-sidebar-jump-ignore], .view-header, .search-input-container, .nav-header")
+			);
+		});
+		return byLine([...head, ...body.filter((r) => !head.includes(r))]);
+	}
+	isHead(row: Element): boolean {
+		if (row.matches(this.selector) || row.closest(".tree-item")) return false;
+		// Above the first row only: a button below the list (Load more) is part of the list.
+		const first = this.container.querySelector(this.selector);
+		return !first || !!(row.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING);
 	}
 	current(rows: Element[]): number {
 		// A plugin that moves the keyboard to a row itself (Clips does, on Escape from its search box):
 		// that row is where you are.
 		const focused = this.container.doc.activeElement;
 		const c = this.cursor();
-		if (focused && focused !== c && focused !== this.container && (focused as HTMLElement).tabIndex >= 0) {
+		if (focused && focused !== c && focused !== this.container && ((focused as HTMLElement).tabIndex >= 0 || lineOf.has(focused))) {
 			const i = rows.findIndex((r) => inStop(r, focused));
 			if (i >= 0) {
 				// Moved along a line with h or l: the cursor goes with it.
@@ -214,6 +277,14 @@ export class RowList implements List {
 		// A row the plugin made focusable (a clip card) gets the keyboard too, so its own buttons and
 		// keys follow the cursor. On a row that cannot take it, the pane takes it back from the last one.
 		if ((el.hasAttribute("tabindex") || line) && el.tabIndex >= 0) el.focus({ preventScroll: true });
+		// A button above the list takes the keyboard, so h and l move along its line and Enter presses it.
+		else if (line || this.isHead(el) || !el.matches(this.selector)) {
+			if (!el.hasAttribute("tabindex")) {
+				el.setAttribute("tabindex", "-1");
+				this.madeFocusable?.add(el);
+			}
+			el.focus({ preventScroll: true });
+		}
 		// Any focused thing in the pane, such as a top button you went up to with k: else j would start from it again.
 		else if (focused && focused !== el && focused !== this.container && this.container.contains(focused)) {
 			if (!this.container.hasAttribute("tabindex")) this.container.setAttribute("tabindex", "-1");
@@ -221,6 +292,7 @@ export class RowList implements List {
 		}
 	}
 	label(row: Element): string {
+		if (this.isHead(row)) return (lineOf.get(row) ?? [row]).map(stopName).join("  ");
 		return (row.getAttribute(JUMP.label) ?? row.textContent ?? "").trim();
 	}
 	isGroup(row: Element): boolean {
@@ -312,8 +384,14 @@ let ringEl: HTMLElement | null = null;
  */
 const lineOf = new WeakMap<Element, HTMLElement[]>();
 
+/** The box a stop sits in, for lines: a wrapper that holds only this stop (a base's toolbar) counts as the stop. */
+function lineParent(el: HTMLElement): Element | null {
+	const p = el.parentElement;
+	return p && p.childElementCount === 1 && !p.matches(OWNER) ? p.parentElement : p;
+}
+
 function sameLine(a: HTMLElement, b: HTMLElement): boolean {
-	if (a.parentElement !== b.parentElement || a.matches(`${OWNER}, ${BOX}`) || b.matches(`${OWNER}, ${BOX}`)) return false;
+	if (lineParent(a) !== lineParent(b) || a.matches(`${OWNER}, ${BOX}`) || b.matches(`${OWNER}, ${BOX}`)) return false;
 	const x = a.getBoundingClientRect();
 	const y = b.getBoundingClientRect();
 	return x.height > 0 && y.height > 0 && x.top < y.bottom - 2 && y.top < x.bottom - 2;
@@ -343,7 +421,7 @@ function byLine(stops: HTMLElement[]): HTMLElement[] {
 }
 
 /** Give a stop the keyboard and the ring. */
-function focusStop(el: HTMLElement, madeFocusable: Set<HTMLElement>) {
+export function focusStop(el: HTMLElement, madeFocusable: Set<HTMLElement>) {
 	if (el.tabIndex < 0 && !el.hasAttribute("tabindex")) {
 		el.setAttribute("tabindex", "-1");
 		madeFocusable.add(el);
@@ -436,6 +514,8 @@ export function paneScroller(container: HTMLElement): HTMLElement {
 /** On screen. SVG parts have no isShown, so they count by their size. */
 function shown(el: Element): boolean {
 	const h = el as HTMLElement;
+	// A see-through copy that cannot be clicked (Bases measures its cards with one) is not there.
+	if (el.closest("[style*='opacity: 0'][style*='pointer-events: none']")) return false;
 	if (typeof h.isShown === "function") return h.isShown();
 	const box = el.getBoundingClientRect();
 	return box.width > 0 && box.height > 0;
@@ -462,12 +542,16 @@ export class StopList implements List {
 		private root: HTMLElement,
 		/** Elements this plugin gave a tabindex to, so unload can take it away again. */
 		private madeFocusable: Set<HTMLElement>,
+		/** More things to stop on, for a place whose rows are plain boxes (a base's rows). */
+		private extra = "",
+		/** Boxes that take the keyboard but hold the rows: not stops themselves (a base's table). */
+		private skip = "",
 	) {}
 
 	rows(): Element[] {
 		const out: HTMLElement[] = [];
 		const seen = new Set<Element>();
-		for (const el of Array.from(this.root.querySelectorAll<HTMLElement>(STOP))) {
+		for (const el of Array.from(this.root.querySelectorAll<HTMLElement>(this.extra ? `${STOP}, ${this.extra}` : STOP))) {
 			if (out.length >= MAX_ROWS) break;
 			// A box with its own keys (a grid of emoji) is one stop. Inside it, its own keys work.
 			const box = el.closest<HTMLElement>(BOX);
@@ -480,6 +564,7 @@ export class StopList implements List {
 			}
 			// The close X of a pop-up is skipped: Escape closes it.
 			if (el.closest("[data-sidebar-jump-ignore], .modal-close-button") || (el.hasClass("modal-header-button") && el.querySelector(".lucide-x"))) continue;
+			if (this.skip && el.matches(this.skip)) continue;
 			if (el.closest(SEARCH) && !el.parentElement?.closest(OWNER)) continue;
 			if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" || !shown(el)) continue;
 			// A control inside a settings row (or a marked row) belongs to that row.
@@ -492,11 +577,12 @@ export class StopList implements List {
 				out.push(stop);
 			}
 		}
-		// The row of icon buttons at the top of a pane (as above the file list) is not part of its list: j and k
-		// skip it, as they do in the file list. With nothing else in the pane, its buttons are the stops.
-		const list = out.filter((el) => !el.closest(".nav-header"));
-		if (list.length) return byLine(list);
+		// The row of icon buttons at the top of a pane (as above the file list) comes first: the first j goes past
+		// it to the list, and k from the first row goes up to it (see isHead).
 		return byLine(out.length ? out : this.clickables());
+	}
+	isHead(row: Element): boolean {
+		return !!row.closest(".nav-header, .bases-header");
 	}
 	/**
 	 * A page with no buttons or links at all, such as a calendar made of plain boxes: the things that show
@@ -616,9 +702,14 @@ export class StopList implements List {
 
 /** m, Shift+F10 or the Menu key: open the right-click menu of a row, as a right-click on it would. */
 export function openMenu(row: Element | undefined): boolean {
-	const el = row as HTMLElement | undefined;
+	let el = row as HTMLElement | undefined;
 	if (!el?.isConnected) return false;
+	backAfterMenu(el);
+	// A property (in a note or in File properties) opens its menu from its icon, not from the row.
+	const icon = (el.closest(".metadata-property") ?? el.querySelector(".metadata-property"))?.querySelector<HTMLElement>(".metadata-property-icon");
+	if (icon) el = icon;
 	const box = el.getBoundingClientRect();
+	swallowNativeMenu(el.win);
 	el.dispatchEvent(
 		new MouseEvent("contextmenu", {
 			bubbles: true,
@@ -633,10 +724,57 @@ export function openMenu(row: Element | undefined): boolean {
 }
 
 /**
+ * The Menu key and Shift+F10 also make the browser send its own right-click a moment later, at the
+ * element with the keyboard. Our menu is already open, so a second one would open over it and the
+ * leftover menu would take every key. Drop that one right-click (only a real one, only for a moment).
+ */
+/**
+ * Escape from a menu: the keyboard goes back to the row or button the menu was opened from, if it had it.
+ * Obsidian would put it on the pane (or the note), and the next key would start from the top. A choice
+ * in the menu that moved the keyboard elsewhere (rename, a pop-up) is left alone.
+ */
+function backAfterMenu(row: HTMLElement) {
+	const doc = row.doc;
+	const had = doc.activeElement as HTMLElement | null;
+	if (!had || had === doc.body || !(had === row || row.contains(had) || had.contains(row))) return;
+	const opener = had;
+	let seen = false;
+	const started = Date.now();
+	const wait = window.setInterval(() => {
+		const open = !!doc.body.querySelector(":scope > .menu");
+		if (open) seen = true;
+		if ((open || !seen) && Date.now() - started < (seen ? 600000 : 1000)) return;
+		window.clearInterval(wait);
+		if (!seen) return;
+		window.setTimeout(() => {
+			const now = doc.activeElement as HTMLElement | null;
+			const lost = !now || now === doc.body || !!now.closest(".cm-content") || (now !== opener && now.contains(opener));
+			if (opener.isConnected && lost) opener.focus({ preventScroll: true });
+		}, 0);
+	}, 50);
+}
+
+function swallowNativeMenu(win: Window) {
+	const stop = (e: MouseEvent) => {
+		if (!e.isTrusted) return;
+		e.preventDefault();
+		e.stopImmediatePropagation();
+		done();
+	};
+	const done = () => {
+		win.removeEventListener("contextmenu", stop, true);
+		win.clearTimeout(timer);
+	};
+	win.addEventListener("contextmenu", stop, true);
+	// Windows sends it when the key comes up: allow for a key held a little.
+	const timer = win.setTimeout(done, 1500);
+}
+
+/**
  * Enter, o or Space on a stop: use it. A switch flips and you stay on the row. A button is pressed.
  * A dropdown opens. A text box gets the cursor (Escape leaves it again). Anything else is clicked.
  */
-const CONTROL = ".checkbox-container, button, select, input:not([type='hidden']), textarea, .clickable-icon, a[href], [role='button'], [role='switch'], [role='checkbox']";
+const CONTROL = ".checkbox-container, button, select, input:not([type='hidden']), textarea, .clickable-icon, a[href], [role='button'], [role='switch'], [role='checkbox'], .setting-delete-hotkey";
 const SWITCH = ".checkbox-container, [role='switch'], [role='checkbox'], input[type='checkbox']";
 const PICKED = "sidebar-jump-control";
 let pickedEl: HTMLElement | null = null;

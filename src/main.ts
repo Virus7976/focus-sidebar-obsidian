@@ -1,13 +1,13 @@
 import type { StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
-import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Notice, Plugin, Scope, TFolder, View, WorkspaceLeaf } from "obsidian";
+import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Menu, Notice, Plugin, Scope, TFile, TFolder, View, WorkspaceLeaf } from "obsidian";
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
 import { pageActions } from "./page";
-import { activate, bringIntoView, clearPicked, clearRing, foldStep, ringFollows, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
+import { activate, bringIntoView, clearPicked, clearRing, focusStop, foldStep, ringFollows, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
-import { FolderModal, PaneModal, paneKey, type PaneItem } from "./pickers";
-import { closedViews, findAgain, listedInMain, OWN_KEYS } from "./jump";
+import { type Bar, BARS, FolderModal, PaneModal, paneKey, type PaneItem } from "./pickers";
+import { type Box, closedViews, type Direction, findAgain, listedInMain, movedIndex, nearest, OWN_KEYS } from "./jump";
 import { remember, renamePaths } from "./recent";
 import { keepCursor, NotePlaces } from "./place";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
@@ -112,15 +112,16 @@ function overlayOpen(doc: Document, sel: string): boolean {
 
 /**
  * Things that float over the page but are not a modal: a plugin's corner box (a dialog on the page body,
- * such as Hours' "How was it?"), a note with buttons (Undo), and a hover preview of a link.
+ * such as Hours' "How was it?"), a note with buttons (Undo), a hover preview of a link, and a box floating in the
+ * open view (a dialog there, or anything marked data-sidebar-jump-float, such as Excalidraw Hotkeys' practice card).
  */
-const FLOAT = "body > [role='dialog'], .notice-container .notice, .popover.hover-popover";
+const FLOAT = "body > [role='dialog'], .notice-container .notice, .popover.hover-popover, [data-sidebar-jump-float], .workspace-leaf.mod-active [role='dialog']";
 
 /** The floating things on screen that can take the keyboard, newest last. Notes count only with a button. */
 function floatsIn(doc: Document): HTMLElement[] {
 	return Array.from(doc.body.querySelectorAll<HTMLElement>(FLOAT)).filter(
 		// isShown() is false for a box with position: fixed (it has no offsetParent): measure it instead.
-		(el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest(".workspace, .modal-container") && (!el.matches(".notice") || !!el.querySelector("button, a[href], [tabindex]")),
+		(el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden" && (!el.closest(".workspace, .modal-container") || el.matches("[data-sidebar-jump-float], .workspace-leaf.mod-active [role='dialog']")) && (!el.matches(".notice") || !!el.querySelector("button, a[href], [tabindex]")),
 	);
 }
 
@@ -140,6 +141,44 @@ const HERE = "sidebar-jump-here";
 const COLOR_VAR = "--sidebar-jump-color";
 /** Obsidian's own purple, the default accent. */
 const PURPLE = "#8a5cf5";
+
+/** A back button in a plugin's settings sub-page, for Escape (see watchSettings). */
+const SETTINGS_BACK = "[data-sidebar-jump-back], .clickable-icon[aria-label='Back'], button[aria-label='Back']";
+
+/** What counts as a control in a pick list, outside its list (see promptControls). */
+const PROMPT_CONTROL = ".clickable-icon, button, [role='button'], [role='tab'], [role='checkbox'], [role='switch'], .text-icon-button, .checkbox-container, select, input[type='checkbox'], [data-sidebar-jump-stop]";
+
+/** The name previews from the keyboard go by, so they show without Ctrl. */
+const PREVIEW_SOURCE = "sidebar-jump";
+
+/** The bars "Jump to a pane" can go to, and the buttons of the tab bar. */
+const BAR_ROOT = ".workspace-tab-header-container, .workspace-ribbon, .status-bar";
+const BAR_TABS = ".workspace-tab-header, .workspace-tab-header-new-tab .clickable-icon, .workspace-tab-header-tab-list .clickable-icon";
+
+/** A base's rows: table rows, cards, list rows and board cards. */
+const BASE_ROW = ".bases-tbody .bases-tr, .bases-cards-item, .bases-list-item, .bases-kanban-card";
+/** The boxes around a base's rows take the keyboard, but are not rows. */
+const BASE_BOX = ".bases-table-container, .bases-cards-container, .bases-list-container, .bases-kanban-container";
+
+/** Internal parts of a canvas. Not typed by Obsidian; every use is checked. */
+interface CanvasNodeLike {
+	nodeEl?: HTMLElement;
+	isEditing?: boolean;
+	isContentMounted?: boolean;
+	getBBox?(): { minX: number; minY: number; maxX: number; maxY: number };
+	mountContent?(): void;
+	startEditing?(): void;
+	blur?(): void;
+	setIsEditing?(editing: boolean): void;
+}
+interface CanvasLike {
+	nodes?: Map<string, CanvasNodeLike>;
+	selection?: Set<CanvasNodeLike>;
+	wrapperEl?: HTMLElement;
+	selectOnly?(node: CanvasNodeLike): void;
+	panIntoView?(bbox: unknown): void;
+	posCenter?(): { x: number; y: number };
+}
 
 /** By tag name: works in every window and every Obsidian version. */
 function isTextBox(el: Element): boolean {
@@ -191,6 +230,33 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.addCommand({ id: "pick-pane", name: "Jump to a pane", callback: () => this.pickPane() });
 		this.addCommand({ id: "jump-popup", name: "Jump to the pop-up", callback: () => this.jumpFloat() });
 		this.addCommand({ id: "pick-folder", name: "Jump to a folder in the file list", callback: () => this.pickFolder() });
+		this.addCommand({ id: "jump-tab-bar", name: "Jump to the tab bar", callback: () => this.jumpBar("tabs") });
+		this.addCommand({ id: "jump-ribbon", name: "Jump to the ribbon", callback: () => this.jumpBar("ribbon") });
+		this.addCommand({ id: "jump-status-bar", name: "Jump to the status bar", callback: () => this.jumpBar("status") });
+		this.addCommand({
+			id: "preview-link",
+			name: "Preview the link under the cursor",
+			editorCallback: (editor, ctx) => {
+				if (this.previewShown()) return this.jumpFloat();
+				const view = ctx instanceof MarkdownView ? ctx : null;
+				const file = ctx.file;
+				const cm = view && cmOf(view);
+				if (!file || !cm) return;
+				const at = editor.posToOffset(editor.getCursor());
+				const cache = this.app.metadataCache.getFileCache(file);
+				const link = [...(cache?.links ?? []), ...(cache?.embeds ?? [])].find((l) => l.position.start.offset <= at && at <= l.position.end.offset);
+				if (!link) {
+					new Notice("No link under the cursor.");
+					return;
+				}
+				const dom = cm.domAtPos(at).node;
+				const target = (dom.nodeType === 1 ? dom : dom.parentElement) as HTMLElement | null;
+				if (target) this.showPreview(target, link.link, file.path);
+			},
+		});
+		this.registerHoverLinkSource(PREVIEW_SOURCE, { display: "Sidebar Jump", defaultMod: false });
+		this.addCommand({ id: "move-tab-left", name: "Move tab left", callback: () => this.moveActiveTab(-1) });
+		this.addCommand({ id: "move-tab-right", name: "Move tab right", callback: () => this.moveActiveTab(1) });
 		this.addCommand({
 			id: "reveal-note",
 			name: "Jump to this note in the file list",
@@ -278,6 +344,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		}, { capture: true });
 		// A click outside the side bars means you left them. A page that takes no focus (a plugin's library)
 		// sends no focus event, so without this the keys stay with the side pane you used before.
+		this.registerDomEvent(window, "focusout", (e) => !e.relatedTarget && this.refocusAfterEdit(e.target as HTMLElement), { capture: true });
 		this.registerDomEvent(window, "pointerdown", (e) => {
 			const t = e.target as HTMLElement | null;
 			if (t?.closest && !t.closest(`${SIDE_BAR}, ${OVERLAY}`)) this.leaveSide();
@@ -331,7 +398,10 @@ export default class SidebarJumpPlugin extends Plugin {
 	/** The page of every open window: the main one and each pop-out. */
 	private windowDocs(): Document[] {
 		const docs = new Set<Document>([this.mainDoc()]);
-		this.app.workspace.iterateAllLeaves((l) => docs.add(l.view.containerEl.doc));
+		// A callback that returns something stops the walk: braces, so every window is counted.
+		this.app.workspace.iterateAllLeaves((l) => {
+			docs.add(l.view.containerEl.doc);
+		});
 		return [...docs];
 	}
 
@@ -480,6 +550,8 @@ export default class SidebarJumpPlugin extends Plugin {
 		ws.iterateAllLeaves((l) => void open.add(l.view.getViewType()));
 		const commands = (this.app as unknown as { commands?: { commands?: Record<string, unknown> } }).commands?.commands ?? {};
 		for (const known of closedViews(open, (id) => id in commands)) panes.push({ leaf: null, side: "closed", shown: false, known });
+		// The tab bar, the ribbon and the status bar: their buttons, with no mouse.
+		for (const b of BARS) if (this.barRoot(b.bar)) panes.push({ leaf: null, side: "bar", shown: true, bar: b.bar });
 		if (!panes.length) {
 			new Notice("The side bars have no tabs. Open a pane, such as Outline, from the command palette.");
 			return;
@@ -494,6 +566,7 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	/** Into a picked pane. A page in the main area remembers your place, so Escape there goes back to it. */
 	private async openPane(p: PaneItem, back: Spot | null) {
+		if (p.bar) return this.jumpBar(p.bar);
 		let leaf = p.leaf;
 		if (!leaf && p.known) {
 			(this.app as unknown as { commands?: { executeCommandById?(id: string): boolean } }).commands?.executeCommandById?.(p.known.command);
@@ -894,7 +967,12 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (e.defaultPrevented) return this.why(e, "another plugin or Obsidian used the key first");
 		// Where the key was pressed. A menu that Escape just closed is gone from the page now.
 		const el = e.target as HTMLElement;
-		if (this.overlayClosedAt >= e.timeStamp && e.key === "Escape") return this.stayAfterMenu();
+		if (e.key === "Escape" && (this.overlayClosedAt >= e.timeStamp - 80 || overlayOpen(el.doc, ".menu"))) {
+			// That Escape closed a menu, and that is all it does: Obsidian would also send a plugin's page
+			// back to the last note with it.
+			e.preventDefault();
+			return this.stayAfterMenu();
+		}
 		if (!el.isConnected || inOverlay(el)) return this.why(e, "the focus is in a menu or pop-up");
 		if (this.overlayClosedAt >= e.timeStamp) return this.why(e, "a menu just closed");
 		// Pop-up suggestions keep focus in their text box, so check the page for them too.
@@ -907,7 +985,8 @@ export default class SidebarJumpPlugin extends Plugin {
 			return this.optedInKey(e, el);
 		}
 
-		const typing = isTextBox(el);
+		// A text box takes the keys. A dropdown, switch or slider does not: j and k move on from it, Enter uses it.
+		const typing = isTyping(el) && !el.isContentEditable;
 		if (e.key !== "Escape") this.markHere(leaf);
 		// The cursor is in a side pane, but Obsidian marks another pane as active (this can happen after
 		// Alt+Tab). Obsidian hides the ring then, so the keys move an invisible ring. Make the pane active,
@@ -920,6 +999,11 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (e.key === "Escape") {
 			// A half-typed key (f, g, z, a count) is cancelled first, and nothing else happens.
 			if (!typing && this.motions.cancel()) {
+				e.preventDefault();
+				return;
+			}
+			// A preview you opened with K closes first.
+			if (this.hidePreview()) {
 				e.preventDefault();
 				return;
 			}
@@ -981,6 +1065,23 @@ export default class SidebarJumpPlugin extends Plugin {
 		} else this.why(e, `no move for this key here (${kindOf(list)}, ${list.rows().length})`);
 	}
 
+	/**
+	 * A name you edit in a side pane (rename in the file list, a property's value): Obsidian ends it on Enter or
+	 * Escape and leaves the keyboard on the bare page. Put it back in the pane, on the same row.
+	 */
+	private refocusAfterEdit(el: HTMLElement) {
+		// Obsidian takes contenteditable off a name before it lets go of it: a name in a row counts too.
+		if (!el.closest || !(el.isContentEditable || isTextBox(el) || el.closest(".tree-item-self")) || el.closest(".cm-editor") || !el.closest(SIDE_BAR)) return;
+		const leaf = this.focusedSideLeaf(el);
+		if (!leaf) return;
+		window.setTimeout(() => {
+			const doc = leaf.view.containerEl.doc;
+			if (doc.activeElement && doc.activeElement !== doc.body) return;
+			if (this.activeLeaf() !== leaf) return;
+			this.focusInside(leaf);
+		}, 0);
+	}
+
 	/** Explain skipped keys: also say what a key did, so a report shows which pane and list got it. */
 	private trace(e: KeyboardEvent, leaf: WorkspaceLeaf, what: string) {
 		if (!this.explainable(e)) return;
@@ -1037,6 +1138,7 @@ export default class SidebarJumpPlugin extends Plugin {
 	private optedInKey(e: KeyboardEvent, el: HTMLElement) {
 		if (!this.settings.vimKeys) return;
 		if (e.key === "Escape") {
+			if (this.canvasKey(e, el)) return;
 			if (this.leaveBoxInPage(e, el)) return;
 			// A page you jumped to with the pane picker: Escape goes back to where you were, as from a side bar.
 			const page = this.pageBack;
@@ -1049,20 +1151,28 @@ export default class SidebarJumpPlugin extends Plugin {
 			return;
 		}
 		if (isTyping(el)) return;
+		if (this.canvasKey(e, el)) return;
 		const view = this.activeLeaf()?.view;
+		const type = view?.getViewType();
 		const marked = view?.containerEl.querySelector<HTMLElement>("[data-sidebar-jump]") ?? (view?.containerEl.hasAttribute("data-sidebar-jump") ? view.containerEl : null);
 		// The graph's settings panel (filters, groups, display, forces): its rows and switches, not the graph.
-		const graphPanel = el.closest<HTMLElement>(".graph-controls:not(.is-close)");
-		const box = marked ?? graphPanel ?? (view && this.settings.settingsKeys && isPluginPage(view) ? pageBox(view) : null);
+		// With the keyboard on the graph itself, the panel too: its gear button opens it.
+		const graphPanel = el.closest<HTMLElement>(".graph-controls:not(.is-close)") ?? (type === "graph" ? (view?.containerEl.querySelector<HTMLElement>(".graph-controls") ?? null) : null);
+		// A base (table, cards, list, board): its toolbar and its rows. Enter opens a row's note.
+		const base = type === "bases" && view && this.settings.settingsKeys ? pageBox(view) : null;
+		const box = marked ?? graphPanel ?? base ?? (view && this.settings.settingsKeys && isPluginPage(view) ? pageBox(view) : null);
 		if (!box || !(el === el.doc.body || box.contains(el) || view?.containerEl.contains(el))) return;
 		if (el.closest("[data-sidebar-jump-ignore], .cm-editor, canvas, iframe, webview")) return;
-		const list = new StopList(box, this.madeFocusable);
+		const list = base ? new StopList(box, this.madeFocusable, BASE_ROW, BASE_BOX) : new StopList(box, this.madeFocusable);
 		const act: Actions = {
 			open: () => {
 				const rows = list.rows();
 				const row = rows[list.current(rows)];
 				if (!row) return false;
-				activate(row);
+				// A base's row: its note, as a click on its name does.
+				const link = row.matches(BASE_ROW) ? row.querySelector<HTMLElement>(".internal-link") : null;
+				if (link) link.click();
+				else activate(row);
 				return true;
 			},
 			search: () => this.focusBox(list.searchBox()),
@@ -1072,11 +1182,85 @@ export default class SidebarJumpPlugin extends Plugin {
 			...pageActions(list, box, this.madeFocusable),
 			menu: () => {
 				const rows = list.rows();
-				return openMenu(rows[list.current(rows)]);
+				const row = rows[list.current(rows)];
+				// A base's row: the note's menu, which Obsidian opens from its name.
+				return openMenu((row?.matches(BASE_ROW) ? row.querySelector(".internal-link") : null) ?? row);
+			},
+			paneMenu: () => {
+				const leaf = this.activeLeaf();
+				return !!leaf && this.paneMenu(leaf);
 			},
 			help: () => new HelpModal(this.app).open(),
 		};
 		if (this.motions.key(e, list, act, box)) e.preventDefault();
+	}
+
+	/**
+	 * A canvas: h, j, k and l pick the card beside the one picked (the one nearest the middle first), Enter
+	 * edits a text card or opens a note's card, m opens the card's menu. Escape lets go, as before. The arrow
+	 * keys still move the picked card, as Obsidian does. Not while you type in a card.
+	 */
+	private canvasKey(e: KeyboardEvent, el: HTMLElement): boolean {
+		const view = this.activeLeaf()?.view;
+		const canvas = view?.getViewType() === "canvas" ? (view as unknown as { canvas?: CanvasLike }).canvas : undefined;
+		if (!canvas?.nodes || !canvas.wrapperEl || (el !== canvas.wrapperEl && el !== el.doc.body)) return false;
+		if (e.ctrlKey || this.motions.busy()) return false;
+		const picked = Array.from(canvas.selection ?? []);
+		const editing = picked.find((n) => n.isEditing);
+		// A card you typed in let go of the keyboard but still shows its editor: Escape closes it and keeps the
+		// card picked, with the keyboard back on the canvas.
+		if (e.key === "Escape") {
+			if (!editing || el !== el.doc.body) return false;
+			e.preventDefault();
+			editing.blur?.();
+			editing.setIsEditing?.(false);
+			canvas.wrapperEl.focus({ preventScroll: true });
+			return true;
+		}
+		if (editing) return false;
+		const nodes = Array.from(canvas.nodes.values()).filter((n) => typeof n.getBBox === "function");
+		const box = (n: CanvasNodeLike): Box => {
+			const b = n.getBBox!();
+			return { x: b.minX, y: b.minY, w: b.maxX - b.minX, h: b.maxY - b.minY };
+		};
+		const show = (n: CanvasNodeLike) => {
+			canvas.selectOnly?.(n);
+			canvas.panIntoView?.(n.getBBox!());
+			canvas.wrapperEl?.focus({ preventScroll: true });
+		};
+		const dir = ({ h: "left", j: "down", k: "up", l: "right" } as Record<string, Direction>)[e.key];
+		const one = picked.length === 1 ? picked[0] : undefined;
+		if (dir) {
+			if (!nodes.length) return false;
+			e.preventDefault();
+			if (!one) {
+				// Nothing picked: the card nearest the middle of what you see.
+				const mid = canvas.posCenter?.() ?? { x: 0, y: 0 };
+				const dist = (n: CanvasNodeLike) => {
+					const b = box(n);
+					return Math.hypot(b.x + b.w / 2 - mid.x, b.y + b.h / 2 - mid.y);
+				};
+				show(nodes.reduce((a, b) => (dist(b) < dist(a) ? b : a)));
+				return true;
+			}
+			const next = nodes[nearest(box(one), nodes.map(box), dir, nodes.indexOf(one))];
+			if (next) show(next);
+			return true;
+		}
+		if (!one) return false;
+		if (e.key === "Enter" || e.key === "o") {
+			e.preventDefault();
+			// As a double click does: type in a text card, or in the note a card shows. A card far off screen
+			// (or in a window you cannot see) has not drawn its text yet: draw it first.
+			if (one.isContentMounted === false) one.mountContent?.();
+			one.startEditing?.();
+			return true;
+		}
+		if (e.key === "m" || e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) {
+			e.preventDefault();
+			return openMenu(one.nodeEl);
+		}
+		return false;
 	}
 
 	/** Escape in a text box of a plugin page: leave the box and stay on its row, as in Settings. */
@@ -1098,11 +1282,12 @@ export default class SidebarJumpPlugin extends Plugin {
 	private listFor(leaf: WorkspaceLeaf): List {
 		const container = leaf.view.containerEl;
 		const tree = (leaf.view as unknown as { tree?: Tree }).tree;
-		if (tree?.root && tree.setFocusedItem) return new TreeList(tree, container);
+		if (tree?.root && tree.setFocusedItem) return new TreeList(tree, container, this.madeFocusable);
 		// A plugin that marks its rows (see README, "For plugin authors"): its rows, in its own box if it marked one.
 		if (container.querySelector("[data-sidebar-jump-row]")) {
+			// Rows it did not mark (plain list rows beside its own) are stops too, so the cursor never skips one.
 			const box = container.querySelector<HTMLElement>("[data-sidebar-jump]") ?? container;
-			return new StopList(box, this.madeFocusable);
+			return new StopList(box, this.madeFocusable, ROW);
 		}
 		// A plugin pane with no list rows: move between its buttons, links and controls instead.
 		if (!container.querySelector(ROW)) {
@@ -1114,6 +1299,7 @@ export default class SidebarJumpPlugin extends Plugin {
 			ROW,
 			() => this.cursorFor(container),
 			(row) => this.setCursor(row),
+			this.madeFocusable,
 		);
 	}
 
@@ -1149,6 +1335,12 @@ export default class SidebarJumpPlugin extends Plugin {
 					t.l.fold(t.row, false);
 					return true;
 				}
+				// The pane's buttons above its list: h moves left along them, and stops at the first.
+				if (t.row && t.l.isHead?.(t.row)) {
+					stepInRow(t.row, -1, this.madeFocusable);
+					t.l.current(t.l.rows());
+					return true;
+				}
 				// A row of a plugin's list with buttons on it (a card with Copy, Star, More): h moves left along them.
 				if (!(t.l instanceof TreeList) && t.row && stepInRow(t.l.el(t.row) ?? t.row, -1, this.madeFocusable)) {
 					// Along a line of buttons, the cursor goes with the keyboard.
@@ -1174,6 +1366,11 @@ export default class SidebarJumpPlugin extends Plugin {
 					t.l.fold(t.row, true);
 					return true;
 				}
+				if (t.row && t.l.isHead?.(t.row)) {
+					stepInRow(t.row, 1, this.madeFocusable);
+					t.l.current(t.l.rows());
+					return true;
+				}
 				if (t.l instanceof StopList && foldStep(t.l, t.row, 1)) return true;
 				// The same row: l moves right along its buttons.
 				const own = !(t.l instanceof TreeList) && t.row ? (t.l.el(t.row) ?? t.row) : null;
@@ -1193,8 +1390,11 @@ export default class SidebarJumpPlugin extends Plugin {
 				const { l, row: stop } = here();
 				if (!stop) return false;
 				const row = lineMember(stop);
+				// A button above the list (New note, Sort, Collapse all, Match case): press it. Not the pane's own
+				// Enter, which would open the tree's row.
+				if (l.isHead?.(stop)) activate(row);
 				// A folder: open or close it with no animation (see TreeList.fold). A click animates.
-				if (l instanceof TreeList && l.isFolder(row)) l.fold(row, null);
+				else if (l instanceof TreeList && l.isFolder(row)) l.fold(row, null);
 				else if (l instanceof StopList) activate(row);
 				else if (rowControls(row).some((c) => c === row.doc.activeElement)) (row.doc.activeElement as HTMLElement).click();
 				// A focused row with its own Enter (Clips puts the clip in your note): that comes first.
@@ -1208,13 +1408,30 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 			tab: (by, to) => void this.cycleTab(leaf, by, to),
+			paneMenu: () => this.paneMenu(leaf),
+			preview: () => {
+				if (this.previewShown()) {
+					this.jumpFloat();
+					return true;
+				}
+				const { l, row } = here();
+				const el = row ? (l.el(row) ?? (row as HTMLElement)) : null;
+				if (!el) return false;
+				// The row's file: by its path (the file list), else by its name (bookmarks, search, links).
+				const names = [el.closest("[data-path]")?.getAttribute("data-path"), el.querySelector("[data-path]")?.getAttribute("data-path"), cursorLabel(el)];
+				const file = names.map((n) => (n ? (this.app.vault.getAbstractFileByPath(n) ?? this.app.metadataCache.getFirstLinkpathDest(n, "")) : null)).find((f) => f instanceof TFile);
+				if (!(file instanceof TFile)) return false;
+				this.showPreview(el, file.path, "");
+				return true;
+			},
 			back: () => this.goBack(),
 			panes: () => this.pickPane(),
 			folders: () => this.pickFolder(),
 			search: () => this.focusSearch(container),
 			rename: () => {
 				if (!tree?.handleRenameFocusedItem || leaf.view.getViewType() !== "file-explorer") return false;
-				tree.handleRenameFocusedItem();
+				// Obsidian 1.16 reads the key that asked for it: without one, the rename stopped with an error.
+				tree.handleRenameFocusedItem(new KeyboardEvent("keydown", { key: "F2" }));
 				return true;
 			},
 			help: () => new HelpModal(this.app).open(),
@@ -1410,6 +1627,16 @@ export default class SidebarJumpPlugin extends Plugin {
 				}
 				// A half-typed key (f, g, a count) is cancelled first.
 				if (this.settings.settingsKeys && this.motions.cancel()) return false;
+				// A plugin's own sub-page: its back button (marked data-sidebar-jump-back, or named Back) goes
+				// back one page, instead of closing Settings.
+				const back = Array.from(content?.querySelectorAll<HTMLElement>(SETTINGS_BACK) ?? []).find((b) => b.getClientRects().length > 0);
+				if (back) {
+					back.click();
+					window.setTimeout(() => {
+						if (setting.modalEl) this.focusFirstSetting(setting.modalEl);
+					}, 50);
+					return false;
+				}
 				return close.call(setting.scope, evt, ctx);
 			};
 			this.register(() => (esc.func = close));
@@ -1496,8 +1723,181 @@ export default class SidebarJumpPlugin extends Plugin {
 		}
 	}
 
+	/** The tab bar of the tab group you were in, the ribbon or the status bar, if it is on screen. */
+	private barRoot(bar: Bar): HTMLElement | null {
+		const doc = this.mainDoc();
+		let root: HTMLElement | null = null;
+		if (bar === "tabs") {
+			const leaf = this.barLeaf();
+			root = (leaf?.parent as unknown as { tabHeaderContainerEl?: HTMLElement } | undefined)?.tabHeaderContainerEl ?? null;
+		} else root = doc.querySelector<HTMLElement>(bar === "ribbon" ? ".workspace-ribbon.mod-left, .workspace-ribbon.mod-primary" : ".status-bar");
+		return root && root.getClientRects().length > 0 && getComputedStyle(root).display !== "none" ? root : null;
+	}
+
+	/** The tab the tab bar starts on: the one you were in (a note), else the one used last. */
+	private barLeaf(): WorkspaceLeaf | null {
+		const active = this.activeLeaf();
+		if (active && !this.sideOf(active)) return active;
+		const spot = this.spot?.leaf;
+		return spot && !this.sideOf(spot) ? spot : this.app.workspace.getMostRecentLeaf();
+	}
+
+	/** The buttons of a bar, left to right (top to bottom for the ribbon). */
+	private barItems(root: HTMLElement): HTMLElement[] {
+		const sel = root.matches(".status-bar") ? ".status-bar-item" : root.matches(".workspace-ribbon") ? ".sidebar-toggle-button, .side-dock-ribbon-action, .clickable-icon" : BAR_TABS;
+		const all = Array.from(root.querySelectorAll<HTMLElement>(sel)).filter((el) => el.getClientRects().length > 0 && !el.closest("[data-sidebar-jump-ignore]"));
+		return all.filter((el) => !all.some((o) => o !== el && o.contains(el)));
+	}
+
+	/**
+	 * The keyboard on a bar: the tab bar (on the tab you are in), the ribbon or the status bar. h and l (or j and
+	 * k) move along it, Enter uses the button or goes into the tab, m opens its menu, Escape goes back.
+	 */
+	private jumpBar(bar: Bar) {
+		const root = this.barRoot(bar);
+		if (!root) {
+			new Notice(bar === "ribbon" ? "The ribbon is hidden. Show it with the command Toggle ribbon." : bar === "status" ? "The status bar is hidden." : "No tab bar here.");
+			return;
+		}
+		const items = this.barItems(root);
+		const tab = bar === "tabs" ? (this.barLeaf() as unknown as { tabHeaderEl?: HTMLElement } | null)?.tabHeaderEl : null;
+		const start = (tab && items.includes(tab) ? tab : null) ?? items[0];
+		if (!start) {
+			new Notice("This bar has no buttons.");
+			return;
+		}
+		const from = root.doc.activeElement as HTMLElement | null;
+		this.floatFrom = from && !root.contains(from) ? from : this.floatFrom;
+		focusStop(start, this.madeFocusable);
+	}
+
+	/** The leaf a tab header belongs to. */
+	private leafOfTab(el: HTMLElement): WorkspaceLeaf | null {
+		let found: WorkspaceLeaf | null = null;
+		this.app.workspace.iterateAllLeaves((l) => {
+			if ((l as unknown as { tabHeaderEl?: HTMLElement }).tabHeaderEl === el) found = l;
+		});
+		return found;
+	}
+
+	/** Move a tab `by` places along its tab bar. */
+	private moveTab(leaf: WorkspaceLeaf, by: number): boolean {
+		const parent = leaf.parent as unknown as { children?: unknown[]; currentTab?: number; removeChild?(c: unknown): void; insertChild?(i: number, c: unknown): void; selectTab?(c: unknown): void } | null;
+		const kids = parent?.children;
+		if (!parent?.removeChild || !parent.insertChild || !kids) return false;
+		const at = kids.indexOf(leaf);
+		const to = movedIndex(kids.length, at, by);
+		if (at < 0 || to === at) return false;
+		// The tab you see stays the one you see.
+		const shown = parent.currentTab !== undefined ? kids[parent.currentTab] : leaf;
+		parent.removeChild(leaf);
+		parent.insertChild(to, leaf);
+		parent.selectTab?.(shown ?? leaf);
+		this.app.workspace.requestSaveLayout();
+		return true;
+	}
+
+	private moveActiveTab(by: number) {
+		const leaf = this.activeLeaf() ?? this.app.workspace.getMostRecentLeaf();
+		if (!leaf || !this.moveTab(leaf, by)) return;
+		this.app.workspace.setActiveLeaf(leaf, { focus: true });
+	}
+
+	/** Keys on a bar (see jumpBar). True when the key was taken. */
+	private barKey(e: KeyboardEvent, el: HTMLElement): boolean {
+		const root = el.closest<HTMLElement>(BAR_ROOT);
+		if (!root) return false;
+		const items = this.barItems(root);
+		const at = items.findIndex((i) => i === el || i.contains(el));
+		if (at < 0) return false;
+		const item = items[at];
+		const go = (i: number) => {
+			const next = items[Math.max(0, Math.min(items.length - 1, i))];
+			if (next) focusStop(next, this.madeFocusable);
+		};
+		const isTab = item.matches(".workspace-tab-header");
+		const key = e.key;
+		if (key === "Escape") {
+			this.floatBack();
+			return true;
+		}
+		if (e.ctrlKey) return false;
+		if (["j", "l", "ArrowRight", "ArrowDown"].includes(key) || (key === "Tab" && !e.shiftKey)) go(at + 1);
+		else if (["k", "h", "ArrowLeft", "ArrowUp"].includes(key) || (key === "Tab" && e.shiftKey)) go(at - 1);
+		else if (key === "0" || key === "Home") go(0);
+		else if (key === "G" || key === "$" || key === "End") go(items.length - 1);
+		else if (key === "m" || key === "ContextMenu" || (key === "F10" && e.shiftKey)) {
+			openMenu(item);
+		}
+		else if (key === "Enter" || key === "o" || key === " ") {
+			const leaf = isTab ? this.leafOfTab(item) : null;
+			if (leaf) {
+				// Into the tab, as a click on it and then into the note.
+				this.floatFrom = null;
+				void this.app.workspace.revealLeaf(leaf).then(() => {
+					this.app.workspace.setActiveLeaf(leaf, { focus: true });
+					if (leaf.view instanceof MarkdownView && leaf.view.getMode() === "source") leaf.view.editor.focus();
+					else if (leaf.view.containerEl.doc.activeElement === leaf.view.containerEl.doc.body) this.focusInside(leaf);
+				});
+			} else item.click();
+		} else if (isTab && (key === "x" || key === "<" || key === ">")) {
+			const leaf = this.leafOfTab(item);
+			if (!leaf) return true;
+			if (key === "x") {
+				leaf.detach();
+				// The tab that takes its place. Obsidian moves the keyboard a moment after a tab closes: come after it.
+				const stay = () => {
+					const left = this.barItems(root).filter((i) => i !== item && i.matches(".workspace-tab-header"));
+					const next = left[Math.min(at, left.length - 1)];
+					if (next && root.doc.activeElement !== next) focusStop(next, this.madeFocusable);
+				};
+				stay();
+				for (const ms of [0, 60, 200, 400, 700]) window.setTimeout(stay, ms);
+			} else if (this.moveTab(leaf, key === "<" ? -1 : 1)) focusStop(item, this.madeFocusable);
+		} else return false;
+		return true;
+	}
+
+	/** Who owns the preview opened from the keyboard: Obsidian puts the preview here, so it can be closed. */
+	private previewParent: { hoverPopover: { hide?(): void; hoverEl?: HTMLElement } | null } = { hoverPopover: null };
+
+	/** A preview of a note, as hovering with Ctrl shows, beside `target`. */
+	private showPreview(target: HTMLElement, linktext: string, sourcePath: string) {
+		this.hidePreview();
+		const r = target.getBoundingClientRect();
+		const event = new MouseEvent("mouseover", { ctrlKey: true, metaKey: true, clientX: r.left + 20, clientY: r.top + r.height / 2, view: target.win });
+		this.app.workspace.trigger("hover-link", { event, source: PREVIEW_SOURCE, hoverParent: this.previewParent, targetEl: target, linktext, sourcePath });
+	}
+
+	private previewShown(): boolean {
+		const el = this.previewParent.hoverPopover?.hoverEl;
+		return !!el?.isConnected && el.getClientRects().length > 0;
+	}
+
+	/** Close the preview opened from the keyboard. True if one was open. */
+	private hidePreview(): boolean {
+		const shown = this.previewShown();
+		this.previewParent.hoverPopover?.hide?.();
+		this.previewParent.hoverPopover = null;
+		return shown;
+	}
+
+	/** gm: the pane's own menu, as its More options button shows (hidden in a side bar). */
+	private paneMenu(leaf: WorkspaceLeaf): boolean {
+		const menu = new Menu();
+		leaf.view.onPaneMenu(menu, "more-options");
+		if (!(menu as unknown as { items?: unknown[] }).items?.length) {
+			new Notice("This pane has no menu.");
+			return true;
+		}
+		const r = leaf.view.containerEl.getBoundingClientRect();
+		menu.showAtPosition({ x: r.left + 24, y: r.top + 24 }, leaf.view.containerEl.doc);
+		return true;
+	}
+
 	/** The keyboard back to where it was before "Jump to the pop-up". */
 	private floatBack() {
+		this.hidePreview();
 		const back = this.floatFrom;
 		this.floatFrom = null;
 		if (back?.isConnected) back.focus({ preventScroll: true });
@@ -1540,10 +1940,23 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	private onPageKey(e: KeyboardEvent) {
 		if (this.dispatching || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
-		if (this.menuKey(e) || this.suggestKey(e)) return;
+		// A preview opened from the keyboard, with the keyboard outside it (in a note): Escape closes it.
+		if (e.key === "Escape" && !(e.target as HTMLElement).closest?.(".popover") && !overlayOpen((e.target as HTMLElement).doc, OVERLAY) && this.hidePreview()) {
+			e.preventDefault();
+			e.stopPropagation();
+			return;
+		}
+		if (this.menuKey(e) || this.suggestKey(e) || this.propertyMenuKey(e)) return;
 		if (this.promptKey(e)) {
 			e.preventDefault();
 			e.stopImmediatePropagation();
+			return;
+		}
+		// On a bar you jumped to (the tab bar, the ribbon, the status bar). Works with the Vim keys off too.
+		const target = e.target as HTMLElement;
+		if (!overlayOpen(target.doc, OVERLAY) && this.barKey(e, target)) {
+			e.preventDefault();
+			e.stopPropagation();
 			return;
 		}
 		if (e.ctrlKey && !SETTINGS_CTRL_KEYS.includes(e.key)) return;
@@ -1614,6 +2027,20 @@ export default class SidebarJumpPlugin extends Plugin {
 	}
 
 	/**
+	 * The Menu key or Shift+F10 on a property, in a note or in File properties: its menu (type, cut, copy,
+	 * remove). Obsidian opens that menu only from a click on the property's icon.
+	 */
+	private propertyMenuKey(e: KeyboardEvent): boolean {
+		if (e.key !== "ContextMenu" && !(e.key === "F10" && e.shiftKey)) return false;
+		const el = e.target as HTMLElement;
+		const prop = el.closest?.(".metadata-property");
+		if (!prop || isTyping(el) || overlayOpen(el.doc, ".menu")) return false;
+		e.preventDefault();
+		e.stopPropagation();
+		return openMenu(prop);
+	}
+
+	/**
 	 * A pick list (the command palette, the quick switcher, a template's list of choices, link suggestions)
 	 * keeps the cursor in its text box, so plain j and k must type. Ctrl+j and Ctrl+k move down and up.
 	 */
@@ -1641,8 +2068,36 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (el === input) return false;
 		// Focus left the box: on the page, or on the list itself.
 		if (el !== doc.body && !prompt.contains(el)) return false;
-		if (isTyping(el)) return false;
+		if (isTyping(el) && !this.promptControls(prompt).includes(el)) return false;
 		const k = e.ctrlKey ? "ctrl+" + e.key : e.key;
+		// Buttons above the list (a plugin's filter chips, a mode switch): k from the top of the list goes up
+		// to them, h and l move along, Enter uses one, j goes back down to the list.
+		const controls = this.promptControls(prompt);
+		const at = controls.indexOf(el);
+		if (at >= 0) {
+			const go = (i: number) => {
+				const next = controls[Math.max(0, Math.min(controls.length - 1, i))];
+				if (next) focusStop(next, this.madeFocusable);
+			};
+			if (k === "h" || k === "ArrowLeft") go(at - 1);
+			else if (k === "l" || k === "ArrowRight") go(at + 1);
+			else if (k === "j" || k === "ArrowDown") {
+				el.blur();
+				clearRing();
+			} else if (k === "Enter" || k === " ") activate(el);
+			else if (k === "k" || k === "ArrowUp") return true;
+			else if (k === "i" || k === "a" || k === "/") input.focus();
+			else return false;
+			return true;
+		}
+		if (k === "k" && controls.length) {
+			const items = Array.from(prompt.querySelectorAll(".suggestion-item"));
+			const sel = items.findIndex((i) => i.hasClass("is-selected"));
+			if (sel <= 0) {
+				focusStop(controls[0], this.madeFocusable);
+				return true;
+			}
+		}
 		if (k === "g") {
 			if (!this.promptG) {
 				this.promptG = true;
@@ -1662,6 +2117,14 @@ export default class SidebarJumpPlugin extends Plugin {
 		return true;
 	}
 	private promptG = false;
+
+	/** The buttons and switches of a pick list that are not in its list and not its text box. */
+	private promptControls(prompt: HTMLElement): HTMLElement[] {
+		const all = Array.from(prompt.querySelectorAll<HTMLElement>(PROMPT_CONTROL)).filter(
+			(c) => !c.closest(".prompt-results, .prompt-instructions, [data-sidebar-jump-ignore]") && !c.matches("input.prompt-input") && c.getClientRects().length > 0,
+		);
+		return all.filter((c) => !all.some((o) => o !== c && o.contains(c)));
+	}
 
 	/** Run the arrow-key handler of the top key scope (the open menu or pick list). */
 	private scopeArrow(e: KeyboardEvent, arrow: string): boolean {
@@ -1710,7 +2173,8 @@ export default class SidebarJumpPlugin extends Plugin {
 		const content = root.querySelector<HTMLElement>(".vertical-tab-content-container");
 		if (!content) return false;
 		const list = new StopList(content, this.madeFocusable);
-		const first = list.rows().find((r) => !isTyping(r as HTMLElement));
+		// Not a sub-page's back arrow: Escape does that.
+		const first = list.rows().find((r) => !isTyping(r as HTMLElement) && !r.closest(".setting-page-titlebar") && !r.matches(".setting-item-heading"));
 		if (!first) return false;
 		list.go(first);
 		return true;
@@ -1732,8 +2196,11 @@ export default class SidebarJumpPlugin extends Plugin {
 		doc.addEventListener("keydown", mark, true);
 		const fix = () => {
 			const a = doc.activeElement as HTMLElement | null;
-			if (yours || !a || !root.contains(a) || !(isTyping(a) || a.closest(".search-input-container, .setting-group-search"))) return;
-			a.blur();
+			if (yours || !root.isConnected) return;
+			// Nowhere (the window just opened), or on a tab of the list that is not the open one: the open tab.
+			const lost = !a || a === doc.body || (a.matches(".vertical-tab-nav-item") && !a.hasClass("is-active"));
+			if (!lost && (!a || !root.contains(a) || !(isTyping(a) || a.closest(".search-input-container, .setting-group-search")))) return;
+			a?.blur();
 			if (where === "content" && this.focusFirstSetting(root)) return;
 			root.querySelector<HTMLElement>(".vertical-tab-nav-item.is-active")?.focus();
 		};
@@ -1804,9 +2271,16 @@ export default class SidebarJumpPlugin extends Plugin {
 				const row = rows[list.current(rows)];
 				if (!row) return false;
 				const tab = root.querySelector(".vertical-tab-nav-item.is-active");
+				const depth = setting.pageStack?.length ?? 0;
 				activate(row);
 				// A button that opened another tab (a plugin's options): go to its first setting.
 				if (root.querySelector(".vertical-tab-nav-item.is-active") !== tab) this.afterTabChange(setting, root);
+				// A row that opened a sub-page (Keys): its first setting, not the empty page.
+				else if ((setting.pageStack?.length ?? 0) !== depth || row.matches(".mod-navigable"))
+					window.setTimeout(() => {
+						const a = root.doc.activeElement;
+						if (!a || a === root.doc.body || a === content || !a.isConnected) this.focusFirstSetting(root);
+					}, 50);
 				return true;
 			},
 			// h: back along the buttons of the row, else back a page in a sub-page, else to the list of tabs.

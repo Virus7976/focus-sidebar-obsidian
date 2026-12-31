@@ -51,6 +51,12 @@ It is small (one file, about 70 KB), has no dependencies, and does nothing until
 | Jump to a pane | Pick any pane in either side bar, a plugin page open in a tab (Reel library, Clips library, Hours review), or an Obsi plugin view that is not open yet, by typing its name. A view that is not open opens. From a page in a tab, `Escape` goes back to where you were. Your last pick is at the top. |
 | Jump to a folder in the file list | Pick a folder by typing. It opens in the file list. Your last picks come first, then Obsi app folders. |
 | Jump to this note in the file list | The open note, marked in the file list. |
+| Jump to the pop-up | The keyboard into the box in the corner, a notice with buttons (such as Undo) or a link preview. `Escape` goes back. |
+| Jump to the tab bar | The keyboard on the tab you are in. `h` / `l` move along the tabs and the new tab button, `Enter` goes into a tab, `m` opens its menu (pin, split, move to a new window), `x` closes it, `<` / `>` move it. `Escape` goes back. Also in **Jump to a pane**: Tab bar. |
+| Jump to the ribbon | The keyboard on the ribbon's buttons. `j` / `k` move, `Enter` presses one. Also in **Jump to a pane**: Ribbon. |
+| Jump to the status bar | The keyboard on the status bar's items (word count, backlinks, a plugin's timer). `h` / `l` move, `Enter` presses one, `m` opens its menu. Also in **Jump to a pane**: Status bar. |
+| Move tab left / Move tab right | The tab you are in, one place along its tab bar. |
+| Preview the link under the cursor | The note a link points to, in a preview, as hovering with `Ctrl` shows. Run it again to go into the preview. `Escape` closes it. |
 | Toggle: keep the cursor in the middle | Turns the **Keep the cursor in the middle** setting on or off. Give it a hotkey in **Settings → Hotkeys**. |
 | Toggle: keep the writing line in the middle | Turns the **Keep the writing line in the middle** setting on or off. Only in a note you edit. Give it a hotkey in **Settings → Hotkeys**. |
 
@@ -83,7 +89,10 @@ Press `?` in a side bar to see every key.
 | `:` | The command palette |
 | `}` / `{` | Next / previous folder, open or closed. In the outline: a heading with sub-headings |
 | `-` | Up to the folder the row is in |
-| `m`, `Shift+F10` or the Menu key | The right-click menu of the row |
+| `m`, `Shift+F10` or the Menu key | The right-click menu of the row. `Escape` puts you back on the row |
+| `gm` | The pane's own menu, as its More options button shows (for Outgoing links: show more context, collapse) |
+| `K` | Preview the row's note. `K` again goes into the preview, `Escape` closes it |
+| `k` on the first row | Up to the pane's buttons (New note, Sort, Collapse all; in Search its options). `h` / `l` move along them, `Enter` presses one, `j` goes back to the list |
 | `M` | The row in the middle of what you see |
 | `Ctrl+d` / `Ctrl+u` | Half a page down / up |
 | `Ctrl+f` / `Ctrl+b` | A whole page down / up |
@@ -94,7 +103,7 @@ Press `?` in a side bar to see every key.
 | `gp` | Jump to another side bar pane by typing its name |
 | `gf` | Jump to a folder in the file list by typing |
 | `/` or `gi` | Go to the pane's search box, if it has one |
-| `r` | Rename the row (file list) |
+| `r` | Rename the row (file list). `Enter` or `Escape` ends it, and you stay on the row |
 | `q` or `Escape` | Back to your note |
 | `?` | All the keys |
 
@@ -118,6 +127,7 @@ Obsidian's Settings already move with `j`, `k`, `h`, `l`, `gg`, `G`, `Enter` and
 - `Enter`, `o` or `Space` uses the row: it flips a switch, clicks a button, opens a dropdown, or puts the cursor in a text box. After a switch, you stay on the row;
 - a row with more than one button (such as a plugin in Core plugins: options, hotkeys and on/off): `l` moves to the next button and `h` moves back. `Enter` uses the button you are on. On the row itself, `Enter` flips the on/off switch;
 - `Escape` in a text box or a dropdown goes back to its row. The next `Escape` goes to the tab list, and the next one closes Settings;
+- `Enter` on a row that opens a sub-page (such as **Keys** here) goes to its first setting. `Escape` or `h` goes back a page, to the row you came from. A plugin's own sub-page goes back with `Escape` too, when its back button is marked (see For plugin authors);
 - `h` goes back a page (for example from a plugin's sub-page), then to the tab list. `l` or `Enter` on a tab goes back in;
 - `q` closes Settings. `Escape` also closes them: from a setting, the first `Escape` goes to the tab list and the next one closes Settings. `Ctrl+,` opens Settings again;
 - `H` / `L` open the tab above / below, from anywhere in Settings, and take you to its first setting;
@@ -128,7 +138,13 @@ Obsidian's Settings already move with `j`, `k`, `h`, `l`, `gg`, `G`, `Enter` and
 - `}` / `{`: the next / previous group of tabs or settings (Options, Core plugins, Community plugins);
 - counts such as `3j`, `M`, `Ctrl+d` / `Ctrl+u`, `Ctrl+f` / `Ctrl+b`, `zz` / `zt` / `zb`.
 
-When Settings or a tab opens, the cursor goes to the list, not to the search box. Press `gi` or `/` to search. To let search boxes take the cursor as before, turn on **Search boxes take the cursor**.
+When Settings or a tab opens, the cursor goes to the open tab in the list, not to the search box or nowhere. Press `gi` or `/` to search. To let search boxes take the cursor as before, turn on **Search boxes take the cursor**.
+
+## Keys in canvas, bases and the graph
+
+- **Canvas**: `h` `j` `k` `l` pick the card beside the one picked (with none picked, the one in the middle). `Enter` types in a text card or opens a note's card, `m` opens the card's menu, `Escape` lets go. The arrow keys still move the picked card, as in Obsidian.
+- **Bases**: `j` / `k` move through the rows of a table, and through cards (in Cards and Board, `h` `j` `k` `l` move as they look). `k` from the first row goes up to the toolbar (views, sort, filter, new), `h` / `l` move along it. `Enter` opens the row's note, `m` its menu.
+- **Graph**: `j` goes into the graph's settings panel. `Enter` opens and closes its groups.
 
 ## Keys in pop-ups and plugin pages
 
@@ -142,6 +158,7 @@ In a pick list with a text box (the command palette, the quick switcher, a plugi
 
 - While you type: `Ctrl+J` moves down and `Ctrl+K` moves up. `Ctrl+N` and `Ctrl+P` also work. They are keys of Obsidian itself.
 - `Escape` or `Tab` leaves the text box. Then `j` / `k` move, `gg` / `G` go to the top and the end, `Ctrl+D` / `Ctrl+U` move half a page, and `Enter` picks. `i`, `a` or `/` goes back to the text box. The next `Escape` closes the list.
+- Buttons above the list, such as a plugin's filter chips: `k` from the top of the list goes up to them, `h` / `l` move along, `Enter` presses one, `j` goes back to the list.
 
 ## Keys in menus
 
@@ -150,6 +167,7 @@ In any menu, also a right-click menu that opens while you write: `j` / `k` move,
 To open the right-click menu with the keyboard:
 
 - in a side bar, a pop-up or a plugin page: `m` on the row;
+- on a property, in a note or in File properties: `Shift+F10` or the Menu key opens its menu (type, copy, remove);
 - while you write: `Shift+F10` or the Menu key. This is a key of Obsidian itself. It opens the same menu as a right-click at the cursor. When spell check marks a word, that menu is where Obsidian shows the fixes.
 
 ### Escape
@@ -186,7 +204,7 @@ Your plugin does not need to do anything. Settings rows (`.setting-item`), butto
 | `data-sidebar-jump` | A box in your view | The Vim keys work only in that box. |
 | `data-sidebar-jump-grid` | A grid or a strip of rows | `h` `j` `k` `l` move left, down, up and right, as it looks on screen. |
 | `data-sidebar-jump-tab` | Each tab button | `H` / `L` click the previous or next tab. Mark the current one with `aria-current`. |
-| `data-sidebar-jump-back` | A back button | `q` clicks it. |
+| `data-sidebar-jump-back` | A back button | `q` clicks it. In Settings, `Escape` clicks it too, instead of closing Settings. |
 | `data-sidebar-jump-step` | A row of equal choices, with `data-sidebar-jump-row` | `Enter` goes to the first choice and picks nothing. `l` / `h` move, the next `Enter` picks. |
 | `data-sidebar-jump-row` | One row | `j` / `k` stop on the row as one item. Buttons inside it are not stops of their own. `Enter` uses its first control, or clicks the row. |
 | `data-sidebar-jump-label="Name"` | A row | The name `f` + a letter looks at. |

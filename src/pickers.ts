@@ -5,20 +5,29 @@ import type { KnownView } from "./jump";
 
 /** A pane's key in the recent list: its kind, such as "outline" or a plugin's view. */
 export function paneKey(p: PaneItem): string {
-	return p.leaf?.view.getViewType() ?? p.known?.type ?? "";
+	return p.leaf?.view.getViewType() ?? p.known?.type ?? (p.bar ? `bar:${p.bar}` : "");
 }
+
+/** The bars around the panes: the tabs above a note, the ribbon of icons on the left, the status bar. */
+export type Bar = "tabs" | "ribbon" | "status";
+export const BARS: { bar: Bar; name: string; icon: string }[] = [
+	{ bar: "tabs", name: "Tab bar", icon: "panel-top" },
+	{ bar: "ribbon", name: "Ribbon", icon: "panel-left" },
+	{ bar: "status", name: "Status bar", icon: "panel-bottom" },
+];
 
 export interface PaneItem {
 	/** Null for a view that is not open yet: picking it opens it with its plugin's command. */
 	leaf: WorkspaceLeaf | null;
-	/** A side bar, the main area (a plugin's page, such as a library), or not open. */
-	side: "left" | "right" | "main" | "closed";
+	/** A side bar, the main area (a plugin's page, such as a library), not open, or one of the bars. */
+	side: "left" | "right" | "main" | "closed" | "bar";
 	/** The tab you see in that side bar now. */
 	shown: boolean;
 	known?: KnownView;
+	bar?: Bar;
 }
 
-const WHERE: Record<PaneItem["side"], string> = { left: "Left", right: "Right", main: "Tab", closed: "Not open" };
+const WHERE: Record<PaneItem["side"], string> = { left: "Left", right: "Right", main: "Tab", closed: "Not open", bar: "Bar" };
 
 /** Every pane in both side bars, plugin pages in the main area, and the Obsi plugins' views not open yet. */
 export class PaneModal extends FuzzySuggestModal<PaneItem> {
@@ -29,7 +38,7 @@ export class PaneModal extends FuzzySuggestModal<PaneItem> {
 		private done: (p: PaneItem) => void,
 	) {
 		super(app);
-		this.setPlaceholder("Jump to a pane or a plugin page");
+		this.setPlaceholder("Jump to a pane, a plugin page or a bar");
 		this.emptyStateText = "No pane by that name. Open it from the command palette first.";
 		this.setInstructions([
 			{ command: "↑↓", purpose: "to navigate" },
@@ -44,12 +53,12 @@ export class PaneModal extends FuzzySuggestModal<PaneItem> {
 	}
 
 	getItemText(p: PaneItem) {
-		return p.leaf?.getDisplayText() ?? p.known?.name ?? "";
+		return p.leaf?.getDisplayText() ?? p.known?.name ?? BARS.find((b) => b.bar === p.bar)?.name ?? "";
 	}
 
 	renderSuggestion(m: FuzzyMatch<PaneItem>, el: HTMLElement) {
 		const where = WHERE[m.item.side];
-		row(el, m, this.getItemText(m.item), m.item.shown ? `${where}, shown` : where, m.item.leaf?.view.getIcon() ?? m.item.known?.icon ?? "layout");
+		row(el, m, this.getItemText(m.item), m.item.shown ? `${where}, shown` : where, m.item.leaf?.view.getIcon() ?? m.item.known?.icon ?? BARS.find((b) => b.bar === m.item.bar)?.icon ?? "layout");
 	}
 
 	onChooseItem(p: PaneItem) {

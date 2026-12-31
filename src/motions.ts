@@ -33,6 +33,10 @@ export interface Actions {
 	folders?(): void;
 	/** yy: the text to copy for a row (a file's path). Missing: the row's name. */
 	copyText?(row: Element): string | null;
+	/** gm: the pane's own menu (its options, such as sort or show more context). */
+	paneMenu?(): boolean;
+	/** K: a preview of the row's note, as hovering over it with Ctrl does. Again: into the preview. */
+	preview?(): boolean;
 }
 
 /** gg, zz and the others: the second key must come in this time. */
@@ -174,7 +178,7 @@ export class Motions {
 				act.commands();
 				return true;
 			case "g":
-				return this.wait("g", "g  then g, i, t, T, p (pane) or f (folder)");
+				return this.wait("g", "g  then g, i, t, T, m (menu), p (pane) or f (folder)");
 			case "z":
 				return this.wait("z", "z  then z t b, o c a, R M");
 			case "h":
@@ -205,6 +209,8 @@ export class Motions {
 				if (!act.back) return false;
 				act.back();
 				return true;
+			case "K":
+				return act.preview?.() ?? false;
 			case "?":
 				if (!act.help) return false;
 				act.help();
@@ -279,6 +285,7 @@ export class Motions {
 			act.folders();
 			return true;
 		}
+		if (key === "m" && act.paneMenu) return act.paneMenu();
 		if ((key === "t" || key === "T") && act.tab) {
 			if (key === "t" && hasCount) act.tab(0, n);
 			else act.tab(key === "t" ? n : -n);
@@ -330,8 +337,10 @@ export class Motions {
 			return !!act.scroll;
 		}
 		const at = list.current(rows);
-		// The first key marks the row you are on, so you see where you start.
-		const next = at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + by));
+		// The first key marks the row you are on, so you see where you start: the first row of the list, past
+		// the pane's buttons above it (k goes up to those).
+		const first = Math.max(0, rows.findIndex((r) => !isHeadRow(list, r)));
+		const next = at < 0 ? first : Math.min(rows.length - 1, Math.max(0, at + by));
 		const row = rows[next];
 		// Text between the stops (a pop-up such as What's new, with one button at the end): scroll the text
 		// smoothly until the next stop comes into view, and do not jump over it.
@@ -395,9 +404,10 @@ export class Motions {
 		const len = rows.length;
 		if (!len) return;
 		const test = (name: string) => wordStarts(name, char);
+		// The pane's buttons above its list are not names to find (New note would catch every n).
 		const matches = (i: number) => {
 			const row = rows[i];
-			return !!row && test(list.label(row));
+			return !!row && !isHeadRow(list, row) && test(list.label(row));
 		};
 		let at = list.current(rows);
 		// On a line of chips: first the next chip on the same line whose name matches.
@@ -541,6 +551,10 @@ export class Motions {
  */
 function bodyRows(list: List): Element[] {
 	const rows = list.rows();
-	const body = rows.filter((r) => !r.closest(".nav-header"));
+	const body = rows.filter((r) => !isHeadRow(list, r));
 	return body.length ? body : rows;
+}
+
+function isHeadRow(list: List, row: Element): boolean {
+	return list.isHead ? list.isHead(row) : !!row.closest(".nav-header");
 }

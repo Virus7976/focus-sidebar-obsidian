@@ -159,6 +159,11 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 										["pick-pane", "Jump to a pane", "gp"],
 										["pick-folder", "Jump to a folder in the file list", "gf"],
 										["reveal-note", "Jump to this note in the file list", ""],
+										["jump-popup", "Jump to the pop-up", ""],
+										["jump-tab-bar", "Jump to the tab bar", "gp, Tab bar"],
+										["jump-ribbon", "Jump to the ribbon", "gp, Ribbon"],
+										["jump-status-bar", "Jump to the status bar", "gp, Status bar"],
+										["preview-link", "Preview the link under the cursor", "K"],
 									].map(([id, name, inside]) => ({
 										name,
 										desc: `Now: ${keyLabel(this.plugin, id) || "no key, set one in Settings, Hotkeys"}.${inside ? ` In a side bar: ${inside}.` : ""}`,
