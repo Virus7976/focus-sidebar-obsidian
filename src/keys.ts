@@ -15,6 +15,8 @@ interface HotkeyManager {
 export const SUGGESTED: { id: string; keys: Hotkey[]; what: string }[] = [
 	{ id: "toggle-left", keys: [{ modifiers: ["Alt", "Shift"], key: "H" }], what: "Left side bar and back" },
 	{ id: "toggle-right", keys: [{ modifiers: ["Alt", "Shift"], key: "L" }], what: "Right side bar and back" },
+	// A notice's Undo or a corner box ("How was it?") has no other way in from a note: give it a key too.
+	{ id: "jump-popup", keys: [{ modifiers: ["Alt", "Shift"], key: "O" }], what: "Jump to the pop-up" },
 ];
 
 function manager(app: App): HotkeyManager | undefined {

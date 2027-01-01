@@ -4,14 +4,14 @@ import { EditorSelection, ItemView, type KeymapEventHandler, MarkdownView, Menu,
 import { DEFAULT_SETTINGS, SidebarJumpSettingTab, SidebarJumpSettings } from "./settings";
 import { HelpModal } from "./help";
 import { pageActions } from "./page";
-import { activate, bringIntoView, clearPicked, clearRing, focusStop, foldStep, ringFollows, isTyping, lineMember, onLine, openMenu, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
+import { activate, bringIntoView, clearPicked, clearRing, focusStop, foldStep, ringFollows, isTyping, lastMenuOpener, lineMember, onLine, openMenu, ownedByView, paneScroller, rowControls, stepInRow, type List, MAX_ROWS, RowList, SettingsList, StopList, type Tree, type TreeItem, TreeList, view } from "./lists";
 import { type Actions, Motions } from "./motions";
 import { type Bar, BARS, FolderModal, PaneModal, paneKey, type PaneItem } from "./pickers";
-import { type Box, closedViews, type Direction, findAgain, listedInMain, movedIndex, nearest, OWN_KEYS } from "./jump";
+import { type Box, closedViews, type Direction, findAgain, listedInMain, movedIndex, nearest, OWN_KEYS, propertyEscapeTarget } from "./jump";
 import { remember, renamePaths } from "./recent";
 import { keepCursor, NotePlaces } from "./place";
 import { compareVersions, WhatsNewModal } from "./whatsNew";
-import { centerLine, MIDDLE_CLASS, middleLine } from "./writing";
+import { MIDDLE_CLASS, middleLine } from "./writing";
 
 type Side = "left" | "right";
 
@@ -138,6 +138,8 @@ const FLASH_MS = 700;
 const TAB_FLASH = "sidebar-jump-tab-flash";
 /** On the side pane you work in with the keys: its ring stays visible even if another pane is marked active. */
 const HERE = "sidebar-jump-here";
+/** On a pick list while the keyboard is in its list, not its text box: the picked row shows the ring. */
+const PROMPT_LIST = "sidebar-jump-in-list";
 const COLOR_VAR = "--sidebar-jump-color";
 /** Obsidian's own purple, the default accent. */
 const PURPLE = "#8a5cf5";
@@ -229,10 +231,7 @@ export default class SidebarJumpPlugin extends Plugin {
 		this.addCommand({ id: "go-back", name: "Go back to where I was", callback: () => this.goBack() });
 		this.addCommand({ id: "pick-pane", name: "Jump to a pane", callback: () => this.pickPane() });
 		this.addCommand({ id: "jump-popup", name: "Jump to the pop-up", callback: () => this.jumpFloat() });
-		this.addCommand({ id: "pick-folder", name: "Jump to a folder in the file list", callback: () => this.pickFolder() });
-		this.addCommand({ id: "jump-tab-bar", name: "Jump to the tab bar", callback: () => this.jumpBar("tabs") });
-		this.addCommand({ id: "jump-ribbon", name: "Jump to the ribbon", callback: () => this.jumpBar("ribbon") });
-		this.addCommand({ id: "jump-status-bar", name: "Jump to the status bar", callback: () => this.jumpBar("status") });
+		// The tab bar, the ribbon, the status bar and a folder in the file list are rows of Jump to a pane (1.11.1).
 		this.addCommand({
 			id: "preview-link",
 			name: "Preview the link under the cursor",
@@ -255,8 +254,6 @@ export default class SidebarJumpPlugin extends Plugin {
 			},
 		});
 		this.registerHoverLinkSource(PREVIEW_SOURCE, { display: "Sidebar Jump", defaultMod: false });
-		this.addCommand({ id: "move-tab-left", name: "Move tab left", callback: () => this.moveActiveTab(-1) });
-		this.addCommand({ id: "move-tab-right", name: "Move tab right", callback: () => this.moveActiveTab(1) });
 		this.addCommand({
 			id: "reveal-note",
 			name: "Jump to this note in the file list",
@@ -267,27 +264,7 @@ export default class SidebarJumpPlugin extends Plugin {
 				return true;
 			},
 		});
-		this.addCommand({
-			id: "toggle-center",
-			name: "Toggle: keep the cursor in the middle",
-			callback: () => {
-				this.settings.centerCursor = !this.settings.centerCursor;
-				void this.saveSettings();
-				new Notice(this.settings.centerCursor ? "The cursor stays in the middle" : "The cursor moves freely");
-			},
-		});
-		// The same, for the note you write in. Only there: in reading view or a side bar it is not offered.
-		this.addCommand({
-			id: "toggle-middle-line",
-			name: "Toggle: keep the writing line in the middle",
-			editorCallback: (editor) => {
-				this.settings.middleLine = !this.settings.middleLine;
-				void this.saveSettings();
-				const cm = (editor as unknown as { cm?: EditorView }).cm;
-				if (this.settings.middleLine && cm) centerLine(cm);
-				new Notice(this.settings.middleLine ? "The line you write on stays in the middle" : "The writing line moves freely");
-			},
-		});
+		// Keep the cursor / the writing line in the middle: switches in Settings (their commands went in 1.11.1).
 		this.registerEditorExtension(keepCursor());
 		this.registerEditorExtension(middleLine(() => this.settings.middleLine));
 		// A renamed or moved folder stays in your recent picks under its new path.
@@ -365,7 +342,29 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (was === now) return;
 		this.settings.seenVersion = now;
 		await this.saveSettings();
-		if (was && this.settings.showWhatsNew && compareVersions(now, was) > 0) new WhatsNewModal(this, was).open();
+		if (was && this.settings.showWhatsNew && compareVersions(now, was) > 0) this.openWhenClear(() => new WhatsNewModal(this, was).open());
+	}
+
+	/**
+	 * Open a window only once no other one is open: other plugins show their own welcome windows at start.
+	 * Waits until the screen has been clear for 2 seconds; after 2 minutes it gives up (Settings still has it).
+	 */
+	private openWhenClear(open: () => void) {
+		const started = Date.now();
+		let clearSince = 0;
+		const busy = () => Array.from(activeDocument.body.querySelectorAll<HTMLElement>(".modal-container, .menu")).some((m) => m.isShown()) || !!(this.app as unknown as { setting?: { modalEl?: HTMLElement } }).setting?.modalEl?.isConnected;
+		const timer = window.setInterval(() => {
+			if (Date.now() - started > 120000) return window.clearInterval(timer);
+			if (busy()) {
+				clearSince = 0;
+				return;
+			}
+			if (!clearSince) clearSince = Date.now();
+			if (Date.now() - clearSince < 2000) return;
+			window.clearInterval(timer);
+			open();
+		}, 250);
+		this.registerInterval(timer);
 	}
 
 	onunload() {
@@ -552,6 +551,10 @@ export default class SidebarJumpPlugin extends Plugin {
 		for (const known of closedViews(open, (id) => id in commands)) panes.push({ leaf: null, side: "closed", shown: false, known });
 		// The tab bar, the ribbon and the status bar: their buttons, with no mouse.
 		for (const b of BARS) if (this.barRoot(b.bar)) panes.push({ leaf: null, side: "bar", shown: true, bar: b.bar });
+		// A notice with buttons, a corner box or a preview: first, so it is one Enter away (Jump to the pop-up does the same).
+		if (floatsIn(activeDocument).length) panes.unshift({ leaf: null, side: "bar", shown: true, popup: true });
+		// A folder in the file list, by typing (gf in a side bar does the same).
+		if (this.app.workspace.getLeavesOfType("file-explorer").length) panes.push({ leaf: null, side: "bar", shown: true, folder: true });
 		if (!panes.length) {
 			new Notice("The side bars have no tabs. Open a pane, such as Outline, from the command palette.");
 			return;
@@ -567,6 +570,9 @@ export default class SidebarJumpPlugin extends Plugin {
 	/** Into a picked pane. A page in the main area remembers your place, so Escape there goes back to it. */
 	private async openPane(p: PaneItem, back: Spot | null) {
 		if (p.bar) return this.jumpBar(p.bar);
+		if (p.folder) return this.pickFolder();
+		// After the picker has closed and given the keyboard back, so Escape in the pop-up returns there.
+		if (p.popup) return void window.setTimeout(() => this.jumpFloat(), 50);
 		let leaf = p.leaf;
 		if (!leaf && p.known) {
 			(this.app as unknown as { commands?: { executeCommandById?(id: string): boolean } }).commands?.executeCommandById?.(p.known.command);
@@ -861,24 +867,32 @@ export default class SidebarJumpPlugin extends Plugin {
 		wrapped.add(esc);
 		const close = esc.func;
 		esc.func = (evt: KeyboardEvent, ctx: unknown) => {
-			if (this.settings.settingsKeys && input.isConnected && input.doc.activeElement === input) {
+			// An empty list has nothing to move through: Escape closes it, as before.
+			if (this.settings.settingsKeys && input.isConnected && input.doc.activeElement === input && input.closest(".prompt")?.querySelector(".suggestion-item")) {
 				this.promptG = false;
-				input.blur();
+				this.toPromptList(input);
 				return false;
 			}
 			return close.call(scope, evt, ctx);
 		};
+		// Obsidian keeps some pick lists (the command palette) for the whole session. On unload (an update),
+		// put their own Escape back, so the next version does not wrap this one.
+		this.register(() => {
+			esc.func = close;
+			wrapped.delete(esc);
+		});
 		// Tab also leaves the box, as on a web page. The list's own Tab runs first (the quick switcher
 		// fills in a name with it): only when that changed nothing does the cursor leave the box.
 		const tab = scope?.keys?.find((k) => k.key === "Tab" && !k.modifiers);
 		// A list with no Tab of its own: without this, Tab sends the keyboard out of the pop-up.
 		if (!tab && scope && "register" in scope) {
-			(scope as unknown as Scope).register([], "Tab", () => {
+			const own = (scope as unknown as Scope).register([], "Tab", () => {
 				if (!this.settings.settingsKeys || !input.isConnected || input.doc.activeElement !== input) return true;
 				this.promptG = false;
-				input.blur();
+				this.toPromptList(input);
 				return false;
 			});
+			this.register(() => (scope as unknown as Scope).unregister(own));
 			return;
 		}
 		if (!tab?.func || wrapped.has(tab)) return;
@@ -889,11 +903,28 @@ export default class SidebarJumpPlugin extends Plugin {
 			const result = fill.call(scope, evt, ctx);
 			if (this.settings.settingsKeys && input.isConnected && input.doc.activeElement === input && input.value === before) {
 				this.promptG = false;
-				input.blur();
+				this.toPromptList(input);
 				return false;
 			}
 			return result;
 		};
+		this.register(() => {
+			tab.func = fill;
+			wrapped.delete(tab);
+		});
+	}
+
+	/**
+	 * The keyboard leaves a pick list's text box for the list. The picked row gets the ring, so you see where
+	 * j, k and Enter act. Back in the box (i, a, gi, / or a click), the ring goes.
+	 */
+	private toPromptList(input: HTMLInputElement) {
+		const prompt = input.closest<HTMLElement>(".prompt");
+		input.blur();
+		if (!prompt) return;
+		prompt.addClass(PROMPT_LIST);
+		prompt.querySelector(".suggestion-item.is-selected")?.scrollIntoView({ block: "nearest" });
+		input.addEventListener("focus", () => prompt.removeClass(PROMPT_LIST), { once: true });
 	}
 
 	/** A key the Vim keys may want, for Explain skipped keys. */
@@ -951,11 +982,44 @@ export default class SidebarJumpPlugin extends Plugin {
 	 */
 	private watchKey(e: KeyboardEvent) {
 		const el = e.target as HTMLElement;
+		if (e.key === "Escape" && this.leavePropertyBox(e)) return;
 		if (typeof el?.closest !== "function" || e.key === "Escape") return;
 		if (!this.focusedSideLeaf(el) || overlayOpen(el.doc, OVERLAY) || e.defaultPrevented) return;
 		this.onKey(e);
 		// Used: no other plugin acts on it too.
 		if (e.defaultPrevented) e.stopPropagation();
+	}
+
+	/**
+	 * Escape in a property's name, value or tags box (File properties, or the properties at the top of a note).
+	 * Obsidian's first Escape there only closes the list of suggestions, and its second goes to the property's
+	 * row, so a tag could not be reached. One Escape leaves the box now: to the last tag of a tags box, else to
+	 * the row, where h, j, k and l go on. Obsidian still closes its suggestions with the same key. Escape on a
+	 * tag goes to the row (Obsidian would put the cursor back in the tags box, so Escape could never leave).
+	 */
+	private leavePropertyBox(e: KeyboardEvent): boolean {
+		const el = e.target as HTMLElement;
+		if (typeof el?.closest !== "function" || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || inOverlay(el)) return false;
+		const pill = el.matches(".multi-select-pill");
+		if (!pill && !isTyping(el)) return false;
+		const to = propertyEscapeTarget(el);
+		const row = el.closest(".metadata-property");
+		if (!to || !row) return false;
+		if (pill) {
+			e.preventDefault();
+			e.stopPropagation();
+			to.focus({ preventScroll: true });
+			return true;
+		}
+		// This plugin's other Escape (out of a text box to the pane, or back to the note) is not for this key.
+		this.seenKey = e;
+		// After Obsidian has had the key (its suggestions close, or it moves to the row itself).
+		window.setTimeout(() => {
+			const a = el.doc.activeElement;
+			if (!to.isConnected || (a && a !== el.doc.body && !row.contains(a)) || a === to) return;
+			to.focus({ preventScroll: true });
+		}, 0);
+		return true;
 	}
 
 	private onKey(e: KeyboardEvent) {
@@ -975,6 +1039,8 @@ export default class SidebarJumpPlugin extends Plugin {
 		}
 		if (!el.isConnected || inOverlay(el)) return this.why(e, "the focus is in a menu or pop-up");
 		if (this.overlayClosedAt >= e.timeStamp) return this.why(e, "a menu just closed");
+		// A view that keeps this key for itself (data-sidebar-jump-own-keys): a grade, a face, its own j and k.
+		if (ownedByView(el, e, el === el.doc.body ? this.activeLeaf()?.view.containerEl : null)) return this.why(e, "the view keeps this key (data-sidebar-jump-own-keys)");
 		// Pop-up suggestions keep focus in their text box, so check the page for them too.
 		if (overlayOpen(activeDocument, ".suggestion-container")) return this.why(e, "a list of suggestions is open");
 		// The file list has its own Escape. It runs first and makes the note active, with no cursor in it.
@@ -1047,7 +1113,10 @@ export default class SidebarJumpPlugin extends Plugin {
 			}
 			if (e.key === "g") this.firstG = e.timeStamp;
 		}
-		if (list instanceof StopList && !this.motions.busy() && !e.ctrlKey) {
+		// The pane's own buttons at the top (Start, Review, Sort...): a pane's own arrow keys never go there.
+		// k from its first row goes up to them, and on them h, l, j and Enter are the plugin's, not the pane's.
+		const toHead = list instanceof StopList && !this.motions.busy() && !e.ctrlKey && PANE_KEYS[e.key] ? this.headTurn(list, e.key) : false;
+		if (list instanceof StopList && !this.motions.busy() && !e.ctrlKey && !toHead) {
 			const arrow = PANE_KEYS[e.key];
 			if (arrow && this.native(arrow)) {
 				// The pane used its arrow key. If that took the cursor out of the pane (an empty Search tab
@@ -1124,6 +1193,14 @@ export default class SidebarJumpPlugin extends Plugin {
 		const row = view.tree?.focusedItem ?? null;
 		this.keepSpotUntil = performance.now() + 1000;
 		window.setTimeout(() => {
+			// Back on the row the menu was opened from (found again if the view drew it anew), not on the pane.
+			const opener = lastMenuOpener();
+			if (opener && leaf.view.containerEl.contains(opener)) {
+				if (this.activeLeaf() !== leaf) this.app.workspace.setActiveLeaf(leaf, { focus: false });
+				if (activeDocument.activeElement !== opener) opener.focus({ preventScroll: true });
+				if (row) view.tree?.setFocusedItem?.(row);
+				return;
+			}
 			if (this.activeLeaf() === leaf && leaf.view.containerEl.contains(activeDocument.activeElement)) return;
 			if (this.activeLeaf() !== leaf) this.app.workspace.setActiveLeaf(leaf, { focus: true });
 			this.focusInside(leaf);
@@ -1287,11 +1364,11 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (container.querySelector("[data-sidebar-jump-row]")) {
 			// Rows it did not mark (plain list rows beside its own) are stops too, so the cursor never skips one.
 			const box = container.querySelector<HTMLElement>("[data-sidebar-jump]") ?? container;
-			return new StopList(box, this.madeFocusable, ROW);
+			return new StopList(box, this.madeFocusable, ROW, "", true);
 		}
 		// A plugin pane with no list rows: move between its buttons, links and controls instead.
 		if (!container.querySelector(ROW)) {
-			const stops = new StopList(container, this.madeFocusable);
+			const stops = new StopList(container, this.madeFocusable, "", "", true);
 			if (stops.rows().length) return stops;
 		}
 		return new RowList(
@@ -1301,6 +1378,16 @@ export default class SidebarJumpPlugin extends Plugin {
 			(row) => this.setCursor(row),
 			this.madeFocusable,
 		);
+	}
+
+	/** On the pane's top buttons, or k on the first row below them: the plugin's moves, not the pane's arrow keys. */
+	private headTurn(list: StopList, key: string): boolean {
+		const rows = list.rows();
+		const at = list.current(rows);
+		if (at < 0) return false;
+		if (list.isHead(rows[at])) return true;
+		const first = rows.findIndex((r) => !list.isHead(r));
+		return key === "k" && at === first && first > 0;
 	}
 
 	private actionsFor(leaf: WorkspaceLeaf): Actions {
@@ -1382,6 +1469,8 @@ export default class SidebarJumpPlugin extends Plugin {
 				if (this.native("ArrowRight")) return true;
 				const { l, row } = here();
 				if (!row) return true;
+				// A button or a plugin's row: l never presses it (that is Enter). Only a note in a list opens with l.
+				if (l instanceof StopList) return true;
 				if (row.parentElement?.hasClass("is-collapsed") && l.fold) l.fold(row, true);
 				else if (!row.querySelector(".collapse-icon")) (row as HTMLElement).click();
 				return true;
@@ -1509,11 +1598,13 @@ export default class SidebarJumpPlugin extends Plugin {
 		return paneScroller(container);
 	}
 
-	/** H and L: the next tab by `by`; gt with a count: tab number `to`. */
+	/** H and L: the next tab in this side bar by `by`; gt with a count: tab number `to`. */
 	private async cycleTab(leaf: WorkspaceLeaf, by: number, to?: number) {
 		const side = this.sideOf(leaf);
 		if (!side) return;
-		const group = this.sideLeaves(side).filter((l) => l.parent === leaf.parent);
+		// Every tab of this side bar, group after group: with two groups stacked (Files above, Outline below),
+		// L from the last tab of one goes on to the first tab of the next. Before, only gp reached the other group.
+		const group = this.sideLeaves(side);
 		if (group.length < 2) return;
 		const i = to !== undefined ? Math.min(group.length, to) - 1 : (((group.indexOf(leaf) + by) % group.length) + group.length) % group.length;
 		const next = group[i];
@@ -1797,12 +1888,6 @@ export default class SidebarJumpPlugin extends Plugin {
 		return true;
 	}
 
-	private moveActiveTab(by: number) {
-		const leaf = this.activeLeaf() ?? this.app.workspace.getMostRecentLeaf();
-		if (!leaf || !this.moveTab(leaf, by)) return;
-		this.app.workspace.setActiveLeaf(leaf, { focus: true });
-	}
-
 	/** Keys on a bar (see jumpBar). True when the key was taken. */
 	private barKey(e: KeyboardEvent, el: HTMLElement): boolean {
 		const root = el.closest<HTMLElement>(BAR_ROOT);
@@ -1917,6 +2002,18 @@ export default class SidebarJumpPlugin extends Plugin {
 		if (isTyping(el) || el.closest("[data-sidebar-jump-ignore], [data-sidebar-jump-box]")) return false;
 		// Number keys belong to the box (1 picks the first face): a count such as 3j is no use in so few stops.
 		if (/^[0-9]$/.test(e.key)) return false;
+		// A notice's buttons wrap onto a second line when its message is long ("Start Math", "Switch…", "Not now",
+		// "Turn off"): one row in reading order, so h / l and j / k each reach every button, whatever the wrap.
+		if (box.matches(".notice") && !e.ctrlKey && !e.shiftKey) {
+			const by = { l: 1, j: 1, ArrowRight: 1, ArrowDown: 1, h: -1, k: -1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+			const buttons = Array.from(box.querySelectorAll<HTMLElement>("button, a[href], [role='button']")).filter((b) => b.getClientRects().length > 0 && !(b as HTMLButtonElement).disabled);
+			const at = buttons.findIndex((b) => b === el || b.contains(el));
+			if (by && buttons.length > 1 && at >= 0) {
+				const next = buttons[at + by];
+				if (next) focusStop(next, this.madeFocusable);
+				return true;
+			}
+		}
 		const list = new StopList(box, this.madeFocusable);
 		const act: Actions = {
 			open: () => {
@@ -1940,6 +2037,8 @@ export default class SidebarJumpPlugin extends Plugin {
 
 	private onPageKey(e: KeyboardEvent) {
 		if (this.dispatching || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey) return;
+		// A pop-up or page that keeps this key for itself (data-sidebar-jump-own-keys, see README).
+		if (ownedByView(e.target as Element, e)) return;
 		// A preview opened from the keyboard, with the keyboard outside it (in a note): Escape closes it.
 		if (e.key === "Escape" && !(e.target as HTMLElement).closest?.(".popover") && !overlayOpen((e.target as HTMLElement).doc, OVERLAY) && this.hidePreview()) {
 			e.preventDefault();

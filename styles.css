@@ -128,3 +128,14 @@ body:not(.is-phone) .mod-sidedock .workspace-leaf-content:focus-within .tree-ite
 body.sidebar-jump-middle-line .workspace-leaf-content[data-type="markdown"] .markdown-source-view.mod-cm6 .cm-contentContainer:not(.markdown-embed *) {
 	padding-bottom: 45vh;
 }
+
+/* A pick list with the keyboard in its list (Escape from the text box): the picked row shows where j, k and Enter act. */
+.prompt.sidebar-jump-in-list .suggestion-item.is-selected {
+	box-shadow: inset 0 0 0 2px var(--sidebar-jump-color, #8a5cf5);
+}
+
+/* A view that keeps every plain key for itself (data-sidebar-jump-own-keys=""): no ring of ours inside it. */
+[data-sidebar-jump-own-keys=""] .sidebar-jump-cursor.sidebar-jump-cursor.sidebar-jump-cursor.sidebar-jump-cursor,
+body:not(.is-phone) [data-sidebar-jump-own-keys=""] .tree-item-self.has-focus.has-focus {
+	box-shadow: none;
+}

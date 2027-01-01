@@ -5,7 +5,7 @@ import type { KnownView } from "./jump";
 
 /** A pane's key in the recent list: its kind, such as "outline" or a plugin's view. */
 export function paneKey(p: PaneItem): string {
-	return p.leaf?.view.getViewType() ?? p.known?.type ?? (p.bar ? `bar:${p.bar}` : "");
+	return p.leaf?.view.getViewType() ?? p.known?.type ?? (p.bar ? `bar:${p.bar}` : p.folder ? "folder" : p.popup ? "popup" : "");
 }
 
 /** The bars around the panes: the tabs above a note, the ribbon of icons on the left, the status bar. */
@@ -25,6 +25,10 @@ export interface PaneItem {
 	shown: boolean;
 	known?: KnownView;
 	bar?: Bar;
+	/** The row that picks a folder in the file list. */
+	folder?: boolean;
+	/** The row for what floats over the page: a notice with buttons, a corner box, a preview. */
+	popup?: boolean;
 }
 
 const WHERE: Record<PaneItem["side"], string> = { left: "Left", right: "Right", main: "Tab", closed: "Not open", bar: "Bar" };
@@ -49,16 +53,18 @@ export class PaneModal extends FuzzySuggestModal<PaneItem> {
 
 	getItems() {
 		// Your last pick is first, so Enter on an empty box goes back to it.
-		return recentFirst(this.panes, paneKey, this.recent);
+		// What floats over the page comes before even your last pick: it is there now and may go soon.
+		const list = recentFirst(this.panes, paneKey, this.recent);
+		return [...list.filter((p) => p.popup), ...list.filter((p) => !p.popup)];
 	}
 
 	getItemText(p: PaneItem) {
-		return p.leaf?.getDisplayText() ?? p.known?.name ?? BARS.find((b) => b.bar === p.bar)?.name ?? "";
+		return p.leaf?.getDisplayText() ?? p.known?.name ?? BARS.find((b) => b.bar === p.bar)?.name ?? (p.folder ? "Folder in the file list" : p.popup ? "Pop-up (a notice or a box in the corner)" : "");
 	}
 
 	renderSuggestion(m: FuzzyMatch<PaneItem>, el: HTMLElement) {
 		const where = WHERE[m.item.side];
-		row(el, m, this.getItemText(m.item), m.item.shown ? `${where}, shown` : where, m.item.leaf?.view.getIcon() ?? m.item.known?.icon ?? BARS.find((b) => b.bar === m.item.bar)?.icon ?? "layout");
+		row(el, m, this.getItemText(m.item), m.item.shown ? `${where}, shown` : where, m.item.leaf?.view.getIcon() ?? m.item.known?.icon ?? BARS.find((b) => b.bar === m.item.bar)?.icon ?? (m.item.folder ? "folder" : m.item.popup ? "message-square" : "layout"));
 	}
 
 	onChooseItem(p: PaneItem) {

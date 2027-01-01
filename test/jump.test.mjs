@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closedViews, findAgain, foldState, KNOWN_VIEWS, listedInMain, movedIndex, nearest, needsClick, sideStep } from "../test-out/jump.mjs";
+import { closedViews, findAgain, foldState, KNOWN_VIEWS, listedInMain, movedIndex, nearest, needsClick, ownsKey, propertyEscapeTarget, sideStep } from "../test-out/jump.mjs";
 
 test("foldState reads aria-expanded", () => {
 	assert.equal(foldState("true"), true);
@@ -93,4 +93,55 @@ test("movedIndex stops at both ends of the tab bar", () => {
 	assert.equal(movedIndex(3, 2, 1), 2);
 	assert.equal(movedIndex(3, 1, 1), 2);
 	assert.equal(movedIndex(3, 1, -1), 0);
+});
+
+test("ownsKey: empty value keeps every plain key but H, L, : and Escape", () => {
+	assert.equal(ownsKey("", "j"), true);
+	assert.equal(ownsKey("", "1"), true);
+	assert.equal(ownsKey("", "H"), false);
+	assert.equal(ownsKey("", "L"), false);
+	assert.equal(ownsKey("", ":"), false);
+	assert.equal(ownsKey("", "Escape"), false);
+	assert.equal(ownsKey("", "d", true), false);
+});
+
+test("ownsKey: a list keeps only what it names", () => {
+	assert.equal(ownsKey("digits j", "5"), true);
+	assert.equal(ownsKey("digits j", "j"), true);
+	assert.equal(ownsKey("digits j", "k"), false);
+	assert.equal(ownsKey("digits", "5", true), false);
+	assert.equal(ownsKey("ctrl+d", "d", true), true);
+	assert.equal(ownsKey("H", "H"), true);
+	assert.equal(ownsKey(null, "1"), false);
+	assert.equal(ownsKey("", "j", false, true), false);
+});
+
+/** A tiny stand-in for an element: its classes, its parent and its children. */
+function el(cls, parent = null) {
+	const e = { cls, parent, kids: [] };
+	if (parent) parent.kids.push(e);
+	const has = (x, sel) => sel.split(",").some((s) => x.cls.split(" ").includes(s.trim().slice(1)));
+	e.closest = (sel) => { for (let x = e; x; x = x.parent) if (has(x, sel)) return x; return null; };
+	e.querySelectorAll = (sel) => { const out = []; const walk = (x) => x.kids.forEach((k) => { if (has(k, sel)) out.push(k); walk(k); }); walk(e); return out; };
+	return e;
+}
+
+test("propertyEscapeTarget: Escape in a property's box goes to its row, a tags box to its last tag, a tag to its row", () => {
+	const box = el("metadata-container");
+	const row = el("metadata-property", el("metadata-properties", box));
+	const name = el("metadata-property-key-input", el("metadata-property-key", row));
+	const tags = el("multi-select-container", el("metadata-property-value", row));
+	const a = el("multi-select-pill", tags);
+	const b = el("multi-select-pill", tags);
+	const input = el("multi-select-input", tags);
+	assert.equal(propertyEscapeTarget(name), row);
+	assert.equal(propertyEscapeTarget(input), b);
+	assert.equal(propertyEscapeTarget(a), row);
+	// A tags box with no tags yet: the row.
+	const row2 = el("metadata-property", box);
+	const empty = el("multi-select-input", el("multi-select-container", row2));
+	assert.equal(propertyEscapeTarget(empty), row2);
+	// A text box that is not a property's (a plugin's own box, a note's editor): left alone.
+	assert.equal(propertyEscapeTarget(el("cm-content", el("cm-editor"))), null);
+	assert.equal(propertyEscapeTarget(el("search-input", el("clips-panel"))), null);
 });

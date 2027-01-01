@@ -48,17 +48,10 @@ It is small (one file, about 70 KB), has no dependencies, and does nothing until
 | Left side bar and back | Into the left side bar. From a side bar: back to your note. |
 | Right side bar and back | Into the right side bar. From a side bar: back to your note. |
 | Go back to where I was | Back to the note, cursor, selection and scroll you left. |
-| Jump to a pane | Pick any pane in either side bar, a plugin page open in a tab (Reel library, Clips library, Hours review), or an Obsi plugin view that is not open yet, by typing its name. A view that is not open opens. From a page in a tab, `Escape` goes back to where you were. Your last pick is at the top. |
-| Jump to a folder in the file list | Pick a folder by typing. It opens in the file list. Your last picks come first, then Obsi app folders. |
+| Jump to a pane | Pick any pane in either side bar, a plugin page open in a tab (Reel library, Clips library, Hours review), or an Obsi plugin view that is not open yet, by typing its name. A view that is not open opens. From a page in a tab, `Escape` goes back to where you were. Your last pick is at the top. It also lists **Tab bar**, **Ribbon**, **Status bar**, **Folder in the file list** and, while one shows, **Pop-up**. On the tab bar: `h` / `l` move, `Enter` goes into a tab, `m` opens its menu, `x` closes it, `<` / `>` move it. On the ribbon `j` / `k` move, on the status bar `h` / `l`; `Enter` presses, `Escape` goes back. |
 | Jump to this note in the file list | The open note, marked in the file list. |
 | Jump to the pop-up | The keyboard into the box in the corner, a notice with buttons (such as Undo) or a link preview. `Escape` goes back. |
-| Jump to the tab bar | The keyboard on the tab you are in. `h` / `l` move along the tabs and the new tab button, `Enter` goes into a tab, `m` opens its menu (pin, split, move to a new window), `x` closes it, `<` / `>` move it. `Escape` goes back. Also in **Jump to a pane**: Tab bar. |
-| Jump to the ribbon | The keyboard on the ribbon's buttons. `j` / `k` move, `Enter` presses one. Also in **Jump to a pane**: Ribbon. |
-| Jump to the status bar | The keyboard on the status bar's items (word count, backlinks, a plugin's timer). `h` / `l` move, `Enter` presses one, `m` opens its menu. Also in **Jump to a pane**: Status bar. |
-| Move tab left / Move tab right | The tab you are in, one place along its tab bar. |
 | Preview the link under the cursor | The note a link points to, in a preview, as hovering with `Ctrl` shows. Run it again to go into the preview. `Escape` closes it. |
-| Toggle: keep the cursor in the middle | Turns the **Keep the cursor in the middle** setting on or off. Give it a hotkey in **Settings → Hotkeys**. |
-| Toggle: keep the writing line in the middle | Turns the **Keep the writing line in the middle** setting on or off. Only in a note you edit. Give it a hotkey in **Settings → Hotkeys**. |
 
 The plugin sets no hotkeys by itself. In **Settings → Sidebar Jump → Keys**, **Use suggested keys** gives:
 
@@ -66,6 +59,7 @@ The plugin sets no hotkeys by itself. In **Settings → Sidebar Jump → Keys**,
 | --- | --- |
 | `Alt + Shift + H` | Left side bar and back |
 | `Alt + Shift + L` | Right side bar and back |
+| `Alt + Shift + O` | Jump to the pop-up |
 
 A key another command already uses is skipped. Change any key in **Settings → Hotkeys**.
 
@@ -157,7 +151,7 @@ Other plugins' pop-up windows, and the pages they make in the main area (a calen
 In a pick list with a text box (the command palette, the quick switcher, a plugin's list of choices):
 
 - While you type: `Ctrl+J` moves down and `Ctrl+K` moves up. `Ctrl+N` and `Ctrl+P` also work. They are keys of Obsidian itself.
-- `Escape` or `Tab` leaves the text box. Then `j` / `k` move, `gg` / `G` go to the top and the end, `Ctrl+D` / `Ctrl+U` move half a page, and `Enter` picks. `i`, `a` or `/` goes back to the text box. The next `Escape` closes the list.
+- `Escape` or `Tab` leaves the text box for the list, and the picked row gets the ring. Then `j` / `k` move, `gg` / `G` go to the top and the end, `Ctrl+D` / `Ctrl+U` move half a page, and `Enter` picks. `gi`, `i`, `a` or `/` goes back to the text box. The next `Escape` closes the list. A list with nothing in it closes on the first `Escape`.
 - Buttons above the list, such as a plugin's filter chips: `k` from the top of the list goes up to them, `h` / `l` move along, `Enter` presses one, `j` goes back to the list.
 
 ## Keys in menus
@@ -216,6 +210,17 @@ Your plugin does not need to do anything. Settings rows (`.setting-item`), butto
 | `data-sidebar-jump-current` | The row your view marks as current (the open item, the running timer) | The keys start there. `aria-current` on a `data-sidebar-jump-row` counts too. |
 | `data-sidebar-jump-ignore` | Any element | The plugin skips it and lets its keys alone. Use it for a canvas, a game or an editor. |
 | `data-sidebar-jump-box` | A box with its own keys, such as a grid | `j` and `k` stop on the whole box once. Going in puts the cursor on its item with `aria-selected="true"`, else its first button. Inside it, the plugin lets its keys alone. |
+| `data-sidebar-jump-own-keys` | Your view's container, or any part of it | The keys your view handles itself. The plugin lets them pass, in a side pane, a page in the main area or a pop-up. See below. |
+
+### Keys your view keeps: `data-sidebar-jump-own-keys`
+
+Put it on the focused element or any element around it (most simply your view's `containerEl`):
+
+- `data-sidebar-jump-own-keys="digits"`: the number keys `0` to `9` go to your view, not to a count such as `3j`. For grades (`1` / `2`) or faces (`1` to `5`).
+- A list, separated by spaces: `data-sidebar-jump-own-keys="digits j k Enter"`. Key names are as in `KeyboardEvent.key` (`G` is Shift+g). Add a key with Ctrl as `ctrl+d`.
+- Empty, `data-sidebar-jump-own-keys=""`: every plain key goes to your view, and the plugin draws no ring in it. `H` / `L` (next and previous tab), `:` and `Escape` still work, and so do keys with Ctrl, unless you list them.
+
+The plugin never calls `preventDefault` on a key it lets pass. The older `data-sidebar-jump-keys="digits"` still works and means the same as `"digits"`.
 
 A side pane or page with any `data-sidebar-jump-row` uses these rows first. Without them the plugin uses `role="listitem"`, `role="treeitem"` and `role="row"` rows, Obsidian's `.tree-item-self` rows, and then the buttons and links. All of this is plain markup: no events, nothing to load. Clips, Reel, Spaced Writing, Hours and Excalidraw Hotkeys use it.
 

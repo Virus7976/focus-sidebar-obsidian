@@ -118,3 +118,46 @@ export function nearest(from: Box, boxes: Box[], dir: Direction, skip = -1): num
 export function movedIndex(count: number, at: number, by: number): number {
 	return Math.max(0, Math.min(count - 1, at + by));
 }
+
+/** The attribute a view puts on itself (or any part of itself) to keep keys from Sidebar Jump. See README. */
+export const OWN_KEYS_ATTR = "data-sidebar-jump-own-keys";
+/** The older, narrower form: data-sidebar-jump-keys="digits". */
+export const OWN_KEYS_ATTR_OLD = "data-sidebar-jump-keys";
+
+/** Keys Sidebar Jump keeps even in a view that owns every plain key: next and previous tab, the command line, the way out. */
+const KEPT = ["H", "L", ":", "Escape"];
+
+/**
+ * Does a view that set data-sidebar-jump-own-keys to `value` keep this key for itself?
+ * Empty value: every plain key, except H, L, : and Escape. Otherwise a space-separated list: key names
+ * ("j", "Enter", "G"), "digits" for 0 to 9, and "ctrl+d" style names for keys with Ctrl.
+ * A key with Alt or the Windows key is never kept.
+ */
+export function ownsKey(value: string | null | undefined, key: string, ctrl = false, alt = false): boolean {
+	if (value == null || alt) return false;
+	const tokens = value.trim().split(/\s+/).filter(Boolean);
+	if (!tokens.length) return !ctrl && !KEPT.includes(key);
+	const name = ctrl ? "ctrl+" + key.toLowerCase() : key;
+	return tokens.some((t) => t === name || (!ctrl && t === "digits" && /^[0-9]$/.test(key)));
+}
+
+/** The parts of an element propertyEscapeTarget reads, so it can be tested without a page. */
+export interface PropertyEl {
+	closest(selector: string): PropertyEl | null;
+	querySelectorAll(selector: string): ArrayLike<PropertyEl>;
+}
+
+/**
+ * Escape in a property's text box (its name, its value, its tags), in File properties or a note: where the
+ * keyboard goes. A tags box goes to its last tag, so h and l go on along the tags; any other box goes to its
+ * property's row, as Obsidian's own second Escape does. Escape on a tag goes to the row too (Obsidian would
+ * put the cursor back in the tags box). Null when the element is not part of a property.
+ */
+export function propertyEscapeTarget<T extends PropertyEl>(box: T): T | null {
+	const row = box.closest(".metadata-property");
+	if (!row || !box.closest(".metadata-container")) return null;
+	if (box.closest(".multi-select-pill")) return row as T;
+	const tags = box.closest(".multi-select-container");
+	const pills = tags ? tags.querySelectorAll(".multi-select-pill") : [];
+	return (pills.length ? pills[pills.length - 1] : row) as T;
+}

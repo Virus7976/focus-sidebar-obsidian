@@ -156,13 +156,8 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 									})),
 									// The pickers have no suggested key; say what they have now and the side bar key.
 									...[
-										["pick-pane", "Jump to a pane", "gp"],
-										["pick-folder", "Jump to a folder in the file list", "gf"],
+										["pick-pane", "Jump to a pane (also the tab bar, the ribbon, the status bar, a folder and the pop-up)", "gp"],
 										["reveal-note", "Jump to this note in the file list", ""],
-										["jump-popup", "Jump to the pop-up", ""],
-										["jump-tab-bar", "Jump to the tab bar", "gp, Tab bar"],
-										["jump-ribbon", "Jump to the ribbon", "gp, Ribbon"],
-										["jump-status-bar", "Jump to the status bar", "gp, Status bar"],
 										["preview-link", "Preview the link under the cursor", "K"],
 									].map(([id, name, inside]) => ({
 										name,
@@ -195,12 +190,12 @@ export class SidebarJumpSettingTab extends PluginSettingTab {
 									),
 									toggle(
 										"Keep the cursor in the middle",
-										"When j, k or another key moves the cursor, the list scrolls smoothly so the row stays in the middle of the pane, not at the bottom edge. To turn it on and off with a key, give the command \"Toggle: keep the cursor in the middle\" a hotkey.",
+										"When j, k or another key moves the cursor, the list scrolls smoothly so the row stays in the middle of the pane, not at the bottom edge.",
 										"centerCursor",
 									),
 									toggle(
 										"Keep the writing line in the middle",
-										"In the note you write in: as you type or move the cursor with the keyboard, the note scrolls so your line stays in the middle of the screen. A mouse click leaves the page where it is. To turn it on and off with a key, give the command \"Toggle: keep the writing line in the middle\" a hotkey.",
+										"In the note you write in: as you type or move the cursor with the keyboard, the note scrolls so your line stays in the middle of the screen. A mouse click leaves the page where it is.",
 										"middleLine",
 									),
 									toggle(

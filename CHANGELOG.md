@@ -1,5 +1,26 @@
 # What's new
 
+## 1.11.1 (1 Jan 2027)
+
+- In any side pane, `k` from the first row goes up to the pane's own buttons at the top, also in plugin panes that move with their own arrow keys (such as the Start, Switch and Review buttons in Hours Today). `h` / `l` move along them past greyed ones, `Enter` presses one, `j` goes back to the list.
+- A menu pick that takes you into a note (such as Open, or Insert a heading) keeps you in the note. 1.11.0 pulled the keyboard back to the row the menu came from.
+- `Escape` from a menu goes back to the row you opened it from, not to the top of the pane. This also works when the view draws its rows anew as the menu closes.
+- The Menu key opens one menu, not two, also in plugin views that open their own menu on a right-click.
+- In the command palette, the quick switcher and other pick lists, the first `Escape` moves the keyboard to the list and the picked row gets the ring, so you can see where `j`, `k` and `Enter` act. `gi` goes back to the text box. A list with nothing in it closes on the first `Escape`.
+- What's new opens only after an update, and waits until no other window (such as another plugin's welcome) is open.
+- `H` and `L` go through every tab of the side bar, also into a second group of tabs below the first. Before, only `gp` reached it.
+- In a notice whose buttons wrap onto two lines (such as Hours' reminder with Start, Switch, Not now and Turn off), `h` / `l` and `j` / `k` reach every button in reading order. Before, one or two could not be reached.
+- In File properties and a note's properties, one `Escape` leaves a property's name, value or tags box: a tags box goes to its last tag, so `h` and `l` reach the tags, and any other box goes to the property's row. `Escape` on a tag goes to the row. Before, `Escape` only closed the suggestions and the tags could not be reached by keys.
+- `l` on a button or a plugin's row no longer presses it. `Enter` does that. `l` still opens a note in the file list.
+- **Jump to a pane** now also lists **Folder in the file list**, and **Pop-up** while a notice with buttons or a box in the corner shows. **Use suggested keys** now also gives **Jump to the pop-up** `Alt+Shift+O`.
+- Fewer commands. These are gone, and here is how to reach each now:
+  - Jump to the tab bar, Jump to the ribbon, Jump to the status bar: **Jump to a pane** (or `gp` in a side bar), then Tab bar, Ribbon or Status bar.
+  - Jump to a folder in the file list: **Jump to a pane**, then Folder in the file list, or `gf` in a side bar.
+  - Move tab left and Move tab right: on the tab bar, `<` and `>`.
+  - Toggle: keep the cursor in the middle, and Toggle: keep the writing line in the middle: the switches of the same name in Settings, Sidebar Jump.
+  A hotkey you gave one of these does nothing now.
+- Plugin authors: new `data-sidebar-jump-own-keys`. A view lists the keys it handles itself (`digits` for grades and faces, or any keys), or leaves it empty to keep every plain key. It works in side panes, pages and pop-ups. See the README.
+
 ## 1.11.0 (31 Dec 2026)
 
 - **Jump to the pop-up**: the keyboard into the box in the corner, a notice with buttons (such as Undo) or a link preview. `Escape` goes back It also reaches boxes inside the open view, such as Excalidraw Hotkeys' practice card.

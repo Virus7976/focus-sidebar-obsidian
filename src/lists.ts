@@ -1,6 +1,6 @@
 // A "list" is whatever the Vim keys move through: a side bar tree (file list, outline, tags, bookmarks),
 // plain rows (search results, backlinks), or the Settings window. The motions only use this interface.
-import { CURRENT_SEL, foldState, JUMP, needsClick, sideStep } from "./jump";
+import { CURRENT_SEL, foldState, JUMP, needsClick, OWN_KEYS_ATTR, OWN_KEYS_ATTR_OLD, ownsKey, sideStep } from "./jump";
 
 /** Internal parts of Obsidian's trees. Not typed by Obsidian; every use is checked. */
 export interface Tree {
@@ -546,6 +546,8 @@ export class StopList implements List {
 		private extra = "",
 		/** Boxes that take the keyboard but hold the rows: not stops themselves (a base's table). */
 		private skip = "",
+		/** A side pane: buttons above its first row (a plugin's toolbar) are its head, as above the file list. */
+		private headAbove = false,
 	) {}
 
 	rows(): Element[] {
@@ -582,7 +584,11 @@ export class StopList implements List {
 		return byLine(out.length ? out : this.clickables());
 	}
 	isHead(row: Element): boolean {
-		return !!row.closest(".nav-header, .bases-header");
+		if (row.closest(".nav-header, .bases-header")) return true;
+		if (!this.headAbove || row.closest(`${OWNER}, .tree-item, [role='treeitem'], [role='listitem'], [role='row']`)) return false;
+		// A plugin's own toolbar: buttons before the first row of the list.
+		const first = this.root.querySelector(`[data-sidebar-jump-row], .tree-item-self, [role='treeitem'], [role='listitem'], [role='row']`);
+		return !!first && !!(row.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) && !!row.closest(`${HEAD_CTL}, [tabindex]`);
 	}
 	/**
 	 * A page with no buttons or links at all, such as a calendar made of plain boxes: the things that show
@@ -737,37 +743,132 @@ function backAfterMenu(row: HTMLElement) {
 	const doc = row.doc;
 	const had = doc.activeElement as HTMLElement | null;
 	if (!had || had === doc.body || !(had === row || row.contains(had) || had.contains(row))) return;
-	const opener = had;
+	const opener = rememberOpener(had);
 	let seen = false;
+	// Escape closed the menu (not a pick). Obsidian may then put the cursor in the note; that is lost too.
+	let escaped = false;
+	// Any Escape while the menu waits: Obsidian's own Escape may close the menu before this hears the key.
+	const onKey = (e: KeyboardEvent) => {
+		if (e.key === "Escape") escaped = true;
+	};
+	doc.win.addEventListener("keydown", onKey, true);
 	const started = Date.now();
 	const wait = window.setInterval(() => {
 		const open = !!doc.body.querySelector(":scope > .menu");
 		if (open) seen = true;
 		if ((open || !seen) && Date.now() - started < (seen ? 600000 : 1000)) return;
 		window.clearInterval(wait);
-		if (!seen) return;
-		window.setTimeout(() => {
+		doc.win.removeEventListener("keydown", onKey, true);
+		if (!seen) {
+			if (menuOpener === opener) menuOpener = null;
+			return;
+		}
+		// A pick that sends you into a note ("Open", "Insert a heading") keeps the note. Only a keyboard left on
+		// nothing, on a row that is gone, or (after Escape) in the note or on the pane around the row comes back.
+		const back = () => {
 			const now = doc.activeElement as HTMLElement | null;
-			const lost = !now || now === doc.body || !!now.closest(".cm-content") || (now !== opener && now.contains(opener));
-			if (opener.isConnected && lost) opener.focus({ preventScroll: true });
-		}, 0);
+			const el = findOpener(opener);
+			if (!el) return;
+			const lost = !now || now === doc.body || !now.isConnected || (now !== el && now.contains(el)) || (escaped && !!now.closest(".cm-content"));
+			if (lost) el.focus({ preventScroll: true });
+		};
+		window.setTimeout(back, 0);
+		// A view that draws its rows anew after the menu closes: once more, a moment later, on the new row.
+		window.setTimeout(() => {
+			back();
+			if (menuOpener === opener) menuOpener = null;
+		}, 250);
 	}, 50);
 }
 
+/** The row a menu was opened from, kept so it can be found again after the view redraws it. */
+interface Opener {
+	el: HTMLElement;
+	root: HTMLElement;
+	tag: string;
+	attrs: [string, string][];
+	text: string;
+}
+let menuOpener: Opener | null = null;
+
+function rememberOpener(el: HTMLElement): Opener {
+	const root = el.closest<HTMLElement>(".workspace-leaf-content, .modal, .popover, .menu") ?? el.doc.body;
+	const attrs = Array.from(el.attributes)
+		.filter((a) => a.name.startsWith("data-") || a.name === "aria-label" || a.name === "role")
+		.map((a): [string, string] => [a.name, a.value]);
+	menuOpener = { el, root, tag: el.tagName, attrs, text: (el.textContent ?? "").trim().slice(0, 200) };
+	return menuOpener;
+}
+
+/**
+ * The opener, or the row that took its place if the view drew it anew: same tag and text, and of those the
+ * one with most of the same data attributes (a view may number its rows anew each time it draws them).
+ */
+function findOpener(o: Opener): HTMLElement | null {
+	if (o.el.isConnected) return o.el;
+	if (!o.root.isConnected) return null;
+	let best: HTMLElement | null = null;
+	let bestScore = -1;
+	for (const c of Array.from(o.root.getElementsByTagName(o.tag)) as HTMLElement[]) {
+		if ((c.textContent ?? "").trim().slice(0, 200) !== o.text || !c.isShown()) continue;
+		const score = o.attrs.filter(([n, v]) => c.getAttribute(n) === v).length;
+		if (score > bestScore) {
+			best = c;
+			bestScore = score;
+		}
+	}
+	// No text and nothing in common: not the same row.
+	return best && (o.text || bestScore > 0) ? best : null;
+}
+
+/** The row the open (or just closed) menu came from, found again if it was redrawn. For Escape, see stayAfterMenu. */
+export function lastMenuOpener(): HTMLElement | null {
+	return menuOpener ? findOpener(menuOpener) : null;
+}
+
+/**
+ * The Menu key and Shift+F10 also make the browser send its own right-click, at the element with the keyboard.
+ * On Windows it can come when the key comes up, and some views get two. Drop every real right-click until
+ * half a second after the key is let go (at most 3 seconds); a real mouse click after that works again.
+ */
 function swallowNativeMenu(win: Window) {
+	const doc = win.document;
 	const stop = (e: MouseEvent) => {
 		if (!e.isTrusted) return;
 		e.preventDefault();
 		e.stopImmediatePropagation();
-		done();
+	};
+	let soon = 0;
+	const up = (e: KeyboardEvent) => {
+		if (e.key !== "ContextMenu" && e.key !== "F10") return;
+		win.clearTimeout(soon);
+		soon = win.setTimeout(done, 500);
 	};
 	const done = () => {
 		win.removeEventListener("contextmenu", stop, true);
+		doc.removeEventListener("contextmenu", stop, true);
+		win.removeEventListener("keyup", up, true);
 		win.clearTimeout(timer);
+		win.clearTimeout(soon);
 	};
 	win.addEventListener("contextmenu", stop, true);
-	// Windows sends it when the key comes up: allow for a key held a little.
-	const timer = win.setTimeout(done, 1500);
+	doc.addEventListener("contextmenu", stop, true);
+	win.addEventListener("keyup", up, true);
+	// m opens a menu with no key-up of the Menu key: a short wait. The Menu key extends it until 500 ms after key-up.
+	soon = win.setTimeout(done, 700);
+	const timer = win.setTimeout(done, 3000);
+}
+
+/** A view, or a part of one, that keeps this key for itself (data-sidebar-jump-own-keys, see README). */
+export function ownedByView(el: Element | null | undefined, e: KeyboardEvent, extra?: Element | null): boolean {
+	for (const start of [el, extra]) {
+		if (!start || typeof start.closest !== "function") continue;
+		const own = start.closest(`[${OWN_KEYS_ATTR}]`);
+		if (own && ownsKey(own.getAttribute(OWN_KEYS_ATTR), e.key, e.ctrlKey, e.altKey || e.metaKey)) return true;
+		const old = start.closest(`[${OWN_KEYS_ATTR_OLD}~="digits"]`);
+		if (old && !e.ctrlKey && !e.altKey && !e.metaKey && /^[0-9]$/.test(e.key)) return true;
+	}
+	return false;
 }
 
 /**
